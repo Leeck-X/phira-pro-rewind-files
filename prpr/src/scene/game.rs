@@ -632,8 +632,8 @@ enum State {
 /// 一次待落地的失误回溯：落点由 `Starting -> BeforeMusic` 的转场消费。
 struct RewindPending {
     snapshot: RewindSnapshot,
-    /// 无敌截止时刻，与 `res.time` 同一口径。
-    shield_until: f64,
+    /// 无敌时长（谱面时间口径），从落地后真正开始播放时起算。
+    shield: f64,
 }
 
 pub struct GameScene {
@@ -655,6 +655,8 @@ pub struct GameScene {
     rewind_used: u32,
     /// 最近一次回溯的真实时刻，用于绘制无敌倒计时。
     rewind_notice: Option<f64>,
+    /// 回溯落地的无敌时长，等真正开始播放时才启用（不占用淡入/等待时间）。
+    shield_pending: Option<f64>,
     /// 失误暂停状态：`Some(true)` 表示点继续后回溯，`Some(false)` 只是暂停。
     mistake_pause: Option<bool>,
     /// 触发暂停的那次失误判定档，用于局内提示。
@@ -775,6 +777,7 @@ macro_rules! reset {
         $self.mistake_grade = None;
         $self.mistake_note = None;
         $self.rewind_notice = None;
+        $self.shield_pending = None;
         // Notify the recorder immediately, including retries triggered while
         // rendering the pause menu. No previous attempt survives this reset.
         $self.judge.set_recording_active(false);
@@ -1122,6 +1125,7 @@ impl GameScene {
             rewind_pending: None,
             rewind_used: 0,
             rewind_notice: None,
+            shield_pending: None,
             mistake_pause: None,
             mistake_grade: None,
             mistake_note: None,
@@ -1934,7 +1938,7 @@ impl GameScene {
             // 退而求其次回到现有最早的一份，而不是整局重开。
             .or_else(|| self.rewind_snapshots.front().cloned());
         let pending = snapshot.map(|snapshot| RewindPending {
-            shield_until: snapshot.time + shield,
+            shield,
             snapshot,
         });
         self.retry_from = pending.as_ref().and_then(|pending| {
@@ -2325,7 +2329,7 @@ impl Scene for GameScene {
         let capture_replay = !tm.paused() && self.pause_rewind.is_none() && matches!(self.state, State::BeforeMusic | State::Playing);
         let time = match self.state {
             State::Starting => {
-                if time >= Self::BEFORE_TIME {
+                if time >= Self::BEFORE_TIME || self.rewind_pending.is_some() {
                     self.res.alpha = 1.;
                     self.state = State::BeforeMusic;
                     tm.reset();
@@ -2356,7 +2360,8 @@ impl Scene for GameScene {
                     if let Some(pending) = self.rewind_pending.take() {
                         // 判定与血条回滚到失误之前，然后接上无敌时间。
                         self.judge.restore_rewind(&pending.snapshot);
-                        self.judge.set_rewind_shield(pending.shield_until);
+                        // 无敌从真正开始播放时起算，不把淡入/等待时间算进去。
+                        self.shield_pending = Some(pending.shield);
                     }
                     self.last_update_time = tm.real_time();
                     if self.first_in && self.mode == GameMode::Exercise {
@@ -2390,6 +2395,9 @@ impl Scene for GameScene {
                     self.music.seek_to(time)?;
                     if !tm.paused() {
                         self.music.play()?;
+                    }
+                    if let Some(shield) = self.shield_pending.take() {
+                        self.judge.set_rewind_shield(time + shield);
                     }
                     self.state = State::Playing;
                 }
