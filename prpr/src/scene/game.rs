@@ -650,6 +650,8 @@ pub struct GameScene {
     shield_pending: Option<f64>,
     /// 本帧更新判定前 `judge.judgements` 的长度，用来只看本帧新增的判定。
     rewind_mark: usize,
+    /// 回溯落地的 3-2-1 倒计时起点（真实时刻）；期间时钟与判定都冻住。
+    rewind_countdown: Option<f64>,
     /// 失误暂停状态：`Some(true)` 表示点继续后回溯，`Some(false)` 只是暂停。
     mistake_pause: Option<bool>,
     /// Set when the bounded audio command queue rejected a rate change; retried
@@ -764,6 +766,7 @@ macro_rules! reset {
         $self.rewind_notice = None;
         $self.shield_pending = None;
         $self.rewind_mark = 0;
+        $self.rewind_countdown = None;
         // Notify the recorder immediately, including retries triggered while
         // rendering the pause menu. No previous attempt survives this reset.
         $self.judge.set_recording_active(false);
@@ -1113,6 +1116,7 @@ impl GameScene {
             rewind_notice: None,
             shield_pending: None,
             rewind_mark: 0,
+            rewind_countdown: None,
             mistake_pause: None,
             pending_music_rate: None,
             practice_loops: 0,
@@ -1517,7 +1521,7 @@ impl GameScene {
         let fade = self.failure.as_ref().map_or(1., |failure| failure.controls_alpha(tm.real_time()));
         let c = semi_white(self.res.alpha * fade);
         let res = &mut self.res;
-        if tm.paused() {
+        if tm.paused() && self.rewind_countdown.is_none() {
             let h = 1. / res.aspect_ratio;
             draw_rectangle(-1., -h, 2., h * 2., Color::new(0., 0., 0., 0.6 * fade));
             let o = if self.mode == GameMode::Exercise { -0.3 } else { 0. };
@@ -1581,13 +1585,16 @@ impl GameScene {
                         miniquad::native::set_interceptor_state(true);
                     }
                     Some(1) if self.mistake_pause.is_some() => {
-                        // 失误暂停后点继续：回溯由下一帧的 `begin_rewind` 直接完成，
-                        // 不再做原版的「倒退 3 秒 + 3-2-1 倒计时」，避免多一段黑屏。
+                        // 失误暂停后点继续：不再走原版「倒退 3 秒 + 3-2-1」那条黑幕路径。
                         tm.speed = res.config.speed as _;
-                        tm.resume();
-                        // 「只暂停」档不会回溯，得自己把音乐接上；回溯档由 begin_rewind 重新起播。
-                        if self.mistake_pause != Some(true) {
-                            self.music.play()?;
+                        if self.mistake_pause == Some(true) {
+                            // 暂停后回溯：放时钟走一帧，下一帧由 `begin_rewind` 立即回溯，
+                            // 落地后的 3-2-1 由 `begin_rewind` 挂上。
+                            tm.resume();
+                        } else {
+                            // 只暂停：不回溯，原地先来一段 3-2-1，时钟与判定都冻住。
+                            self.mistake_pause = None;
+                            self.rewind_countdown = Some(tm.real_time());
                         }
                     }
                     Some(1) => {
@@ -1709,6 +1716,15 @@ impl GameScene {
                 .anchor(0.5, 0.)
                 .size(0.38)
                 .color(Color { a: 0.85, ..WHITE })
+                .draw();
+        }
+        // 回溯落地的 3-2-1：不画黑幕，只显示数字。
+        if let Some(start) = self.rewind_countdown {
+            let left = (3. - (tm.real_time() - start)).clamp(1., 3.);
+            ui.text((left.ceil() as i32).to_string())
+                .anchor(0.5, 0.5)
+                .size(1.)
+                .color(c)
                 .draw();
         }
         let touch_size = self.res.config.touch_point_size;
@@ -1955,7 +1971,12 @@ impl GameScene {
                 self.pass_rate.start_at(landing);
                 self.state = State::Playing;
                 self.res.alpha = 1.;
-                if !tm.paused() {
+                if self.res.config.rewind_after() == 2 {
+                    // 暂停后回溯：落地先来一段 3-2-1，时钟与判定都冻住，准备好再开始。
+                    tm.pause();
+                    self.music.pause()?;
+                    self.rewind_countdown = Some(tm.real_time());
+                } else if !tm.paused() {
                     self.music.play()?;
                 }
             }
@@ -2614,6 +2635,16 @@ impl Scene for GameScene {
         self.update_failure(tm)?;
         self.res.judge_line_color.a *= self.res.alpha;
         self.chart.update(&mut self.res);
+        // 回溯落地的 3-2-1 走完后才真正开始：恢复时钟与音乐。
+        if let Some(start) = self.rewind_countdown {
+            if tm.real_time() - start >= 3. {
+                self.rewind_countdown = None;
+                if tm.paused() {
+                    tm.resume();
+                }
+                self.music.play()?;
+            }
+        }
         let res = &mut self.res;
         if res.config.interactive && res.config.hotkeys.pressed(crate::hotkeys::Action::Pause) {
             // Resuming while dead would restart a clock frozen by the death fade
