@@ -23,8 +23,8 @@ git apply /path/to/phira-pro-rewind-files/rewind.patch
 | 文件 | 作用 |
 |---|---|
 | `prpr/src/config.rs` | 回溯档位与时长/无敌/次数配置、取值夹紧 |
-| `prpr/src/judge.rs` | 判定器快照/恢复、无敌期 Bad·Miss 按 Perfect 计 |
-| `prpr/src/scene/game.rs` | 快照采样、失误检测、落点选择、执行回溯、提示文字（仅练习模式生效） |
+| `prpr/src/judge.rs` | 判定器快照/恢复、无敌期内非完美判定按 Perfect 计 |
+| `prpr/src/scene/game.rs` | 快照采样、失误检测（只认到点没接住的音符）、落点选择、瞬时回溯、暂停提示（仅练习模式生效） |
 | `prpr/src/locales/{zh-CN,en-US}/game.ftl` | 局内提示文案 |
 | `phira/src/scene/song.rs` | 谱面菜单里的三档练习入口 |
 | `phira/src/page/settings.rs` | 设置 → 谱面 里的回溯参数 |
@@ -51,11 +51,13 @@ git apply /path/to/phira-pro-rewind-files/rewind.patch
 
 行为细节：
 
-- 回溯时判定、连击、血条整体回滚到指定时刻，画面淡入并显示「回溯 5.0 秒」，恢复后连击数下方显示无敌倒计时。
-- 「只暂停 / 暂停后回溯」会在失误那一刻冻结画面，并在判定线上用红框圈出出错的那个音符（Miss 的音符已经消失也照样能指出来），点「继续」才继续或回溯。
+- 回溯瞬时完成：判定、连击、血条整体回滚到指定时刻后直接从落点开始播放，没有淡入/黑屏/倒计时，也没有多余的倒退。
+- 「只暂停 / 暂停后回溯」会在失误那一刻冻结画面，点「继续」才继续或回溯；「只暂停」点继续就是原地接着打。
+- 「暂停，点继续后回溯」这一档已经给过玩家反应时间，落地**不再送无敌**（无敌只在「直接回溯」档生效）。
 - 落点自动避开 Hold 体内部与紧邻的音符，并保留落点之前的历史快照，连续失误时能继续往回退。
-- 无敌时间内任何 Bad / Miss 一律按 **Perfect** 记录：不扣血、不断连、不额外播放击打音效。
-- 无敌期内其它非 Perfect（Good / Great 等）**仍会触发回溯**（IN 模式要求全程 Perfect）；只有 Bad / Miss 被改写为 Perfect，所以不会因同一次失误反复回滚。
+- 无敌时间内任何非 Perfect（Bad / Miss / Good / Great / Ok / Meh）一律按 **Perfect** 记录：不扣血、不断连、不影响准确率、不额外播放击打音效。
+- 无敌期内不再触发新的回溯，避免落地后连环回滚；无敌结束后 IN 档仍要求全程 Perfect。
+- 只有「音符到了它该被打的时刻却没被接住」才算失误：Tap/Hold 的 Bad·Miss、Drag/Flick 的 Miss 都会回溯；提前乱点出来的 Bad（音符还没到点）不算；Drag/Flick 被手指顺带判定成 Perfect 的情况也不会算失误。
 - 只在练习模式生效；练习模式本身就不计成绩、不上传，因此不影响排行与最佳成绩。
 
 ## 注意

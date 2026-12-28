@@ -1585,6 +1585,10 @@ impl GameScene {
                         // 不再做原版的「倒退 3 秒 + 3-2-1 倒计时」，避免多一段黑屏。
                         tm.speed = res.config.speed as _;
                         tm.resume();
+                        // 「只暂停」档不会回溯，得自己把音乐接上；回溯档由 begin_rewind 重新起播。
+                        if self.mistake_pause != Some(true) {
+                            self.music.play()?;
+                        }
                     }
                     Some(1) => {
                         if self.mode == GameMode::Exercise && (tm.now() > self.exercise_range.end || tm.now() < self.exercise_range.start) {
