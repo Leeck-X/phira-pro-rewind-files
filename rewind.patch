@@ -449,7 +449,7 @@ index 2f1782f..47fff2c 100644
  
      #[inline]
 diff --git a/prpr/src/scene/game.rs b/prpr/src/scene/game.rs
-index 813496c..ef88bda 100644
+index 813496c..40861ab 100644
 --- a/prpr/src/scene/game.rs
 +++ b/prpr/src/scene/game.rs
 @@ -47,7 +47,7 @@ use crate::{
@@ -529,7 +529,7 @@ index 813496c..ef88bda 100644
                          self.practice_loops = 0;
                          self.last_practice_accuracy = None;
                          if self.mode == GameMode::Exercise {
-@@ -1619,6 +1645,34 @@ impl GameScene {
+@@ -1619,6 +1645,36 @@ impl GameScene {
                  ui.text(t.to_string()).anchor(0.5, 0.5).size(1.).color(c).draw();
              }
          }
@@ -548,10 +548,12 @@ index 813496c..ef88bda 100644
 +                    let remain = self.judge.rewind_shield_until() - self.res.time;
 +                    if remain > 0. {
 +                        let h = 1. / self.res.aspect_ratio;
++                        let w = h * self.res.aspect_ratio;
++                        // 放在左上角（暂停键下方），避免与顶部居中的连击数重叠。
 +                        ui.text(tl!("rewind-shield", "sec" => format!("{remain:.1}")))
-+                            .pos(0., -h + 0.09)
-+                            .anchor(0.5, 0.)
-+                            .size(0.42)
++                            .pos(-w / 2. + 0.30, -h + 0.30)
++                            .anchor(0., 0.)
++                            .size(0.36)
 +                            .color(Color { a: 0.7, ..WHITE })
 +                            .draw();
 +                    } else {
@@ -564,7 +566,7 @@ index 813496c..ef88bda 100644
          let touch_size = self.res.config.touch_point_size;
          let touch_alpha = self.res.config.touch_point_alpha;
          if self.res.config.touch_debug {
-@@ -1671,6 +1725,148 @@ impl GameScene {
+@@ -1671,6 +1727,144 @@ impl GameScene {
          Ok(())
      }
  
@@ -584,10 +586,6 @@ index 813496c..ef88bda 100644
 +            self.capture_rewind_snapshot();
 +        }
 +        if !matches!(self.state, State::Playing) || self.failure.is_some() {
-+            return Ok(false);
-+        }
-+        // 无敌时间内不再回溯，否则同一次失误会被反复回滚。
-+        if self.judge.rewind_shielded(self.res.time) {
 +            return Ok(false);
 +        }
 +        if limit > 0 && self.rewind_used >= limit {
@@ -713,7 +711,7 @@ index 813496c..ef88bda 100644
      pub fn offset(&self) -> f32 {
          self.chart.offset + self.res.config.offset + self.info_offset
      }
-@@ -2036,7 +2232,14 @@ impl Scene for GameScene {
+@@ -2036,7 +2230,14 @@ impl Scene for GameScene {
                          self.pass_rate.start_at(start);
                          // 断点续练：判定只能向前跳，这里正好是从头快进到目标时刻。
                          self.music.seek_to(start)?;
@@ -729,7 +727,7 @@ index 813496c..ef88bda 100644
                      }
                      self.last_update_time = tm.real_time();
                      if self.first_in && self.mode == GameMode::Exercise {
-@@ -2130,7 +2333,10 @@ impl Scene for GameScene {
+@@ -2130,7 +2331,10 @@ impl Scene for GameScene {
                          hist: result.hist.to_vec(),
                          std: result.std,
                      };
@@ -741,7 +739,7 @@ index 813496c..ef88bda 100644
                          None
                      } else {
                          Some(history_record.clone())
-@@ -2187,6 +2393,7 @@ impl Scene for GameScene {
+@@ -2187,6 +2391,7 @@ impl Scene for GameScene {
          let music_time = time;
          let time = (time - offset as f64).max(0.);
          self.res.time = time;
@@ -749,7 +747,7 @@ index 813496c..ef88bda 100644
          if !tm.paused() && self.pause_rewind.is_none() && self.mode != GameMode::View {
              let from = self.judge.judgements.borrow().len();
              self.judge.update(&mut self.res, &mut self.chart, &mut self.bad_notes);
-@@ -2206,6 +2413,10 @@ impl Scene for GameScene {
+@@ -2206,6 +2411,10 @@ impl Scene for GameScene {
              // still clear the finger's blocked state.
              self.chart.blocked_touches.clear();
          }
@@ -760,7 +758,7 @@ index 813496c..ef88bda 100644
          if tm.paused() || self.pause_rewind.is_some() {
              self.block_audio.suspend(&mut self.music);
          } else {
-@@ -2243,10 +2454,12 @@ impl Scene for GameScene {
+@@ -2243,10 +2452,12 @@ impl Scene for GameScene {
          }
          let failed = match self.state {
              State::Playing => {

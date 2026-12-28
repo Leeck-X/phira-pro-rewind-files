@@ -1660,10 +1660,12 @@ impl GameScene {
                     let remain = self.judge.rewind_shield_until() - self.res.time;
                     if remain > 0. {
                         let h = 1. / self.res.aspect_ratio;
+                        let w = h * self.res.aspect_ratio;
+                        // 放在左上角（暂停键下方），避免与顶部居中的连击数重叠。
                         ui.text(tl!("rewind-shield", "sec" => format!("{remain:.1}")))
-                            .pos(0., -h + 0.09)
-                            .anchor(0.5, 0.)
-                            .size(0.42)
+                            .pos(-w / 2. + 0.30, -h + 0.30)
+                            .anchor(0., 0.)
+                            .size(0.36)
                             .color(Color { a: 0.7, ..WHITE })
                             .draw();
                     } else {
@@ -1741,10 +1743,6 @@ impl GameScene {
             self.capture_rewind_snapshot();
         }
         if !matches!(self.state, State::Playing) || self.failure.is_some() {
-            return Ok(false);
-        }
-        // 无敌时间内不再回溯，否则同一次失误会被反复回滚。
-        if self.judge.rewind_shielded(self.res.time) {
             return Ok(false);
         }
         if limit > 0 && self.rewind_used >= limit {
