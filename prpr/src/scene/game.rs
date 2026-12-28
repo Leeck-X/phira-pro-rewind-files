@@ -1982,6 +1982,9 @@ impl GameScene {
                 // 断点续练：判定只能向前跳，这里正好是从头快进到落点。
                 self.judge.advance_to(&mut self.chart, landing);
                 self.judge.restore_rewind(&pending.snapshot);
+                // 恢复进来的历史判定不算「本帧新增」，否则落地后紧接着再失误时，
+                // 红框会指到更早的同类判定上。
+                self.rewind_seen = self.judge.judgements.borrow().len();
                 // 此刻已经开始播放，无敌从现在起算。
                 self.judge.set_rewind_shield(landing + pending.shield);
                 if self.mode == GameMode::Exercise {
