@@ -1,0 +1,771 @@
+diff --git a/phira/locales/en-US/settings.ftl b/phira/locales/en-US/settings.ftl
+index 3e4734d..2dbdf54 100644
+--- a/phira/locales/en-US/settings.ftl
++++ b/phira/locales/en-US/settings.ftl
+@@ -41,6 +41,18 @@ item-practice-ramp-sub = Raise the speed after each practice loop
+ item-practice-speed = Start speed
+ item-practice-step = Step per loop
+ item-hp-height = Bar thickness
++item-rewind = Mistake rewind
++item-rewind-sub = Jump back a few seconds automatically after a mistake
++item-rewind-trigger = Rewind trigger
++item-rewind-trigger-sub = Which judgement counts as a mistake
++rewind-trigger-death = Life reaches 0
++rewind-trigger-bad = Bad / Miss
++rewind-trigger-non-perfect = Any non-Perfect
++item-rewind-seconds = Rewind window
++item-rewind-invincible = Invincible time
++item-rewind-limit = Rewinds per run
++item-rewind-limit-sub = 0 means unlimited
++rewind-limit-unlimited = Unlimited
+ item-fullscreen = Fullscreen Mode
+ item-offline = Offline Mode
+ item-offline-sub = Disable all online functionality.
+diff --git a/phira/locales/zh-CN/settings.ftl b/phira/locales/zh-CN/settings.ftl
+index 87a9ba8..b6b1695 100644
+--- a/phira/locales/zh-CN/settings.ftl
++++ b/phira/locales/zh-CN/settings.ftl
+@@ -41,6 +41,18 @@ item-practice-ramp-sub = 练习时每完成一圈自动提速
+ item-practice-speed = 起始速度
+ item-practice-step = 每圈增幅
+ item-hp-height = 血条厚度
++item-rewind = 失误回溯
++item-rewind-sub = 出现失误后自动回到几秒之前
++item-rewind-trigger = 回溯触发
++item-rewind-trigger-sub = 哪一档判定算作失误
++rewind-trigger-death = 血条归零
++rewind-trigger-bad = Bad / Miss
++rewind-trigger-non-perfect = 任意非 Perfect
++item-rewind-seconds = 回溯时长
++item-rewind-invincible = 无敌时间
++item-rewind-limit = 每局回溯次数
++item-rewind-limit-sub = 0 表示不限次数
++rewind-limit-unlimited = 不限
+ item-fullscreen = 全屏模式
+ item-offline = 离线模式
+ item-offline-sub = 在离线模式下将不能上传成绩
+diff --git a/phira/src/page/settings.rs b/phira/src/page/settings.rs
+index 58cb83a..dccd0fb 100644
+--- a/phira/src/page/settings.rs
++++ b/phira/src/page/settings.rs
+@@ -1560,6 +1560,12 @@ struct ChartList {
+     hp_height_slider: Slider,
+     hp_capacity_slider: Slider,
+     hp_color_btn: DRectButton,
++    /// Phira Pro：失误回溯。
++    rewind_btn: DRectButton,
++    rewind_trigger_btn: DRectButton,
++    rewind_seconds_slider: Slider,
++    rewind_invincible_slider: Slider,
++    rewind_limit_slider: Slider,
+     combo_text_btn: DRectButton,
+     judge_chart_btn: DRectButton,
+     judgement_btn: DRectButton,
+@@ -1600,6 +1606,11 @@ impl ChartList {
+             hp_height_slider: Slider::new(0.5..3.0, 0.1),
+             hp_capacity_slider: Slider::new(Config::MIN_HP_CAPACITY as f32..Config::MAX_HP_CAPACITY as f32, 1.),
+             hp_color_btn: DRectButton::new(),
++            rewind_btn: DRectButton::new(),
++            rewind_trigger_btn: DRectButton::new(),
++            rewind_seconds_slider: Slider::new(Config::MIN_REWIND_SECONDS..Config::MAX_REWIND_SECONDS, 0.5),
++            rewind_invincible_slider: Slider::new(0.0..Config::MAX_REWIND_INVINCIBLE, 0.5),
++            rewind_limit_slider: Slider::new(0.0..Config::MAX_REWIND_LIMIT as f32, 1.),
+             combo_text_btn: DRectButton::new(),
+             judge_chart_btn: DRectButton::new(),
+             judgement_btn: DRectButton::new(),
+@@ -1754,6 +1765,29 @@ impl ChartList {
+         if let wt @ Some(_) = self.hp_height_slider.touch(touch, t, &mut config.hp_height) {
+             return Ok(wt);
+         }
++        if self.rewind_btn.touch(touch, t) {
++            config.rewind_enabled ^= true;
++            return Ok(Some(true));
++        }
++        if config.rewind_enabled {
++            if self.rewind_trigger_btn.touch(touch, t) {
++                config.rewind_trigger = (config.rewind_mode() + 1) % 3;
++                return Ok(Some(true));
++            }
++            if let wt @ Some(_) = self.rewind_seconds_slider.touch(touch, t, &mut config.rewind_seconds) {
++                return Ok(wt);
++            }
++            if let wt @ Some(_) = self.rewind_invincible_slider.touch(touch, t, &mut config.rewind_invincible) {
++                return Ok(wt);
++            }
++            let mut limit = config.rewind_limit.min(Config::MAX_REWIND_LIMIT) as f32;
++            if let Some(changed) = self.rewind_limit_slider.touch(touch, t, &mut limit) {
++                if changed {
++                    config.rewind_limit = limit.round().clamp(0., Config::MAX_REWIND_LIMIT as f32) as u32;
++                }
++                return Ok(Some(changed));
++            }
++        }
+         Ok(None)
+     }
+ 
+@@ -1942,6 +1976,43 @@ impl ChartList {
+             self.hp_height_slider.render(ui, rr, t, config.hp_height, format!("{:.1}x", config.hp_height));
+         }
+         h += 0.04;
++        item! {
++            render_title(ui, tl!("item-rewind"), Some(tl!("item-rewind-sub")));
++            render_switch(ui, rr, t, &mut self.rewind_btn, config.rewind_enabled);
++        }
++        if config.rewind_enabled {
++            item! {
++                render_title(ui, tl!("item-rewind-trigger"), Some(tl!("item-rewind-trigger-sub")));
++                let label = match config.rewind_mode() {
++                    0 => tl!("rewind-trigger-death"),
++                    1 => tl!("rewind-trigger-bad"),
++                    _ => tl!("rewind-trigger-non-perfect"),
++                };
++                self.rewind_trigger_btn.render_text(ui, rr, t, label, 0.42, false);
++            }
++            item! {
++                render_title(ui, tl!("item-rewind-seconds"), None);
++                self.rewind_seconds_slider
++                    .render(ui, rr, t, config.rewind_seconds, format!("{:.1}s", config.rewind_window()));
++            }
++            item! {
++                render_title(ui, tl!("item-rewind-invincible"), None);
++                self.rewind_invincible_slider
++                    .render(ui, rr, t, config.rewind_invincible, format!("{:.1}s", config.rewind_shield()));
++            }
++            item! {
++                render_title(ui, tl!("item-rewind-limit"), Some(tl!("item-rewind-limit-sub")));
++                let limit = config.rewind_limit.min(Config::MAX_REWIND_LIMIT);
++                let label = if limit == 0 {
++                    tl!("rewind-limit-unlimited").into_owned()
++                } else {
++                    limit.to_string()
++                };
++                self.rewind_limit_slider
++                    .render(ui, rr, t, limit as f32, label);
++            }
++        }
++        h += 0.04;
+         item! {
+             render_title(ui, tl!("item-combo-text"), Some(tl!("item-combo-text-sub")));
+             let label = if config.combo_text.is_empty() {
+diff --git a/phira/src/page/settings/search_catalog.rs b/phira/src/page/settings/search_catalog.rs
+index 83c2f05..8494b33 100644
+--- a/phira/src/page/settings/search_catalog.rs
++++ b/phira/src/page/settings/search_catalog.rs
+@@ -67,6 +67,11 @@
+     (2, "item-hp-amount"),
+     (2, "item-hp-width"),
+     (2, "item-hp-height"),
++    (2, "item-rewind"),
++    (2, "item-rewind-trigger"),
++    (2, "item-rewind-seconds"),
++    (2, "item-rewind-invincible"),
++    (2, "item-rewind-limit"),
+     (2, "item-combo-text"),
+     (2, "item-judge-chart"),
+     (2, "item-hp-color"),
+diff --git a/prpr/locales/en-US/game.ftl b/prpr/locales/en-US/game.ftl
+index c53c842..4393b6d 100644
+--- a/prpr/locales/en-US/game.ftl
++++ b/prpr/locales/en-US/game.ftl
+@@ -9,6 +9,8 @@ analysis-computing = Analyzing...
+ auto-offset-btn = Analyze
+ speed = Speed Multiplier
+ game-over = Game Over
++rewind-shield = INVINCIBLE { $sec }s
++rewind-title = REWIND { $sec }s
+ 
+ ex-time-out-of-range = Make sure time is within bounds.
+ ex-invalid-format = Invalid format.
+diff --git a/prpr/locales/zh-CN/game.ftl b/prpr/locales/zh-CN/game.ftl
+index a9a3466..dcf101a 100644
+--- a/prpr/locales/zh-CN/game.ftl
++++ b/prpr/locales/zh-CN/game.ftl
+@@ -9,6 +9,8 @@ analysis-computing = 分析中...
+ auto-offset-btn = 分析
+ speed = 速度
+ game-over = 游戏失败
++rewind-shield = 无敌 { $sec }s
++rewind-title = 回溯 { $sec } 秒
+ 
+ ex-time-out-of-range = 时间不在范围内
+ ex-invalid-format = 格式有误
+diff --git a/prpr/src/config.rs b/prpr/src/config.rs
+index bc54bad..2662976 100644
+--- a/prpr/src/config.rs
++++ b/prpr/src/config.rs
+@@ -289,6 +289,16 @@ pub struct Config {
+     pub auto_retry: f32,
+     /// 自动重试/续练的提前量（秒）：从「失败时刻 − 提前量」处重开，0 表示从头开始。
+     pub retry_lead: f32,
++    /// Phira Pro：失误回溯。触发后回到 [`Self::rewind_seconds`] 之前并给一段无敌时间。
++    pub rewind_enabled: bool,
++    /// 回溯触发条件：0 = 血条归零，1 = Bad/Miss，2 = 任意非 Perfect。
++    pub rewind_trigger: u8,
++    /// 回溯秒数：回到失误前多少秒。
++    pub rewind_seconds: f32,
++    /// 回溯后的无敌秒数：期间 Bad/Miss 不扣血。
++    pub rewind_invincible: f32,
++    /// 每局回溯次数上限；0 表示不限次数。
++    pub rewind_limit: u32,
+     /// 变速练习：练习模式每完成一圈就提速一档。
+     pub practice_ramp: bool,
+     #[serde(default)]
+@@ -498,6 +508,11 @@ impl Default for Config {
+             preferred_refresh_rate: 120,
+             auto_retry: 0.,
+             retry_lead: 0.,
++            rewind_enabled: false,
++            rewind_trigger: 1,
++            rewind_seconds: 5.,
++            rewind_invincible: 3.,
++            rewind_limit: 10,
+             practice_ramp: false,
+             practice: Default::default(),
+             practice_active: false,
+@@ -593,6 +608,34 @@ impl Config {
+         }
+     }
+ 
++    pub const MIN_REWIND_SECONDS: f32 = 1.;
++    pub const MAX_REWIND_SECONDS: f32 = 15.;
++    pub const MAX_REWIND_INVINCIBLE: f32 = 10.;
++    pub const MAX_REWIND_LIMIT: u32 = 20;
++
++    /// 回溯秒数（夹到可用范围；手改配置也不会把时钟退到负数以外的地方）。
++    pub fn rewind_window(&self) -> f64 {
++        if self.rewind_seconds.is_finite() {
++            self.rewind_seconds.clamp(Self::MIN_REWIND_SECONDS, Self::MAX_REWIND_SECONDS) as f64
++        } else {
++            Self::MIN_REWIND_SECONDS as f64
++        }
++    }
++
++    /// 回溯后的无敌秒数。
++    pub fn rewind_shield(&self) -> f64 {
++        if self.rewind_invincible.is_finite() {
++            self.rewind_invincible.clamp(0., Self::MAX_REWIND_INVINCIBLE) as f64
++        } else {
++            0.
++        }
++    }
++
++    /// 回溯档位（0 血条归零 / 1 Bad・Miss / 2 任意非 Perfect）。
++    pub fn rewind_mode(&self) -> u8 {
++        self.rewind_trigger.min(2)
++    }
++
+     /// Global judgement switches and per-chart mods are independent sources.
+     /// OR applies strictness once, including when both sources enable it.
+     pub fn chart_mods(&self, chart: Mods) -> Mods {
+@@ -788,6 +831,7 @@ impl Config {
+     /// - 判定窗口 `lim_*_ms` 不是官方默认值
+     /// - 自定义输入延迟补偿
+     /// - Hold 尾判
++    /// - 失误回溯（等于把失败回滚，与无失败 mod 同性质）
+     /// 黄/红键保护、血条模式（含回血设置）、流速与判定颜色允许计入成绩。
+     pub fn non_official_items(&self, run_mods: Mods) -> Vec<&'static str> {
+         let mods = self.mods | run_mods;
+@@ -832,6 +876,9 @@ impl Config {
+         if self.hold_tail_judge {
+             items.push("hold_tail_judge");
+         }
++        if self.rewind_enabled {
++            items.push("rewind");
++        }
+         items
+     }
+ 
+@@ -873,6 +920,7 @@ impl Config {
+                 "drag_protect" => self.drag_protect = false,
+                 "flick_protect" => self.flick_protect = false,
+                 "hold_tail_judge" => self.hold_tail_judge = false,
++                "rewind" => self.rewind_enabled = false,
+                 "hp_amount" => self.hp_amount = 1.,
+                 "hp_scale" => self.hp_scale = 1.,
+                 _ => {}
+diff --git a/prpr/src/judge.rs b/prpr/src/judge.rs
+index 2f1782f..47fff2c 100644
+--- a/prpr/src/judge.rs
++++ b/prpr/src/judge.rs
+@@ -422,6 +422,8 @@ pub(crate) struct JudgeInner {
+     /// 判定时间误差分布（-HIST_MAX_MS .. +HIST_MAX_MS，共 HIST_BUCKETS 个桶）。
+     hist: [u32; HIST_BUCKETS],
+     health: health::Health,
++    /// 失误回溯后的无敌截止时间（与 `res.time` 同一口径）：在此之前 Bad/Miss 只计数、不扣血。
++    rewind_shield_until: f64,
+ }
+ 
+ #[cfg(not(closed))]
+@@ -443,6 +445,7 @@ impl JudgeInner {
+             offset_sum: 0.,
+             hist: [0; HIST_BUCKETS],
+             health: health::Health::default(),
++            rewind_shield_until: 0.,
+         }
+     }
+ 
+@@ -491,7 +494,15 @@ impl JudgeInner {
+         (!self.offsets.is_empty()).then(|| self.offset_sum / self.offsets.len() as f64)
+     }
+ 
++    /// 测试用：不带时刻的提交（永不处于回溯无敌时间内）。
++    #[cfg(test)]
+     pub fn commit(&mut self, what: Judgement, diff: f64) {
++        self.commit_at(what, diff, f64::INFINITY);
++    }
++
++    /// `t` 为判定时刻（与 `res.time` 同一口径）。失误回溯的无敌时间内
++    /// Bad/Miss 仍然计入判定与准确率，但既不扣血也不断连。
++    pub fn commit_at(&mut self, what: Judgement, diff: f64, t: f64) {
+         let what = if !self.grading.perfect_plus && matches!(what, Judgement::PerfectPlus) {
+             Judgement::Perfect
+         } else {
+@@ -503,6 +514,8 @@ impl JudgeInner {
+             what
+         };
+         use Judgement::*;
++        // 回溯无敌：Bad/Miss 的生存与连击惩罚全部免除。
++        let shielded = t < self.rewind_shield_until && matches!(what, Bad | Miss);
+         if matches!(what, Judgement::Good) {
+             self.diffs.push(diff);
+         }
+@@ -514,10 +527,14 @@ impl JudgeInner {
+         self.counts[what as usize] += 1;
+         self.perfect_combo = if matches!(what, Perfect | PerfectPlus) {
+             self.perfect_combo + 1
++        } else if shielded {
++            self.perfect_combo
+         } else {
+             0
+         };
+-        self.health.apply(what);
++        if !shielded {
++            self.health.apply(what);
++        }
+         match what {
+             Perfect | PerfectPlus | Great | Good | Ok | Meh => {
+                 self.combo += 1;
+@@ -526,7 +543,9 @@ impl JudgeInner {
+                 }
+             }
+             _ => {
+-                self.combo = 0;
++                if !shielded {
++                    self.combo = 0;
++                }
+             }
+         }
+     }
+@@ -544,6 +563,7 @@ impl JudgeInner {
+         self.offset_sum = 0.;
+         self.hist = [0; HIST_BUCKETS];
+         self.health.reset();
++        self.rewind_shield_until = 0.;
+     }
+ 
+     /// Perfect+ 与 Perfect 同权，因此结果与接入 Perfect+ 之前逐位相同。
+@@ -1233,6 +1253,20 @@ mod tests {
+         assert_eq!(j.recent_hits().len(), MAX_RECENT_HITS);
+     }
+ 
++    /// 失误回溯的无敌时间：窗口内的 Bad/Miss 只计数、断连，不扣血；窗口外照常扣血。
++    #[test]
++    fn rewind_shield_keeps_judgement_but_skips_damage() {
++        let mut j = JudgeInner::new(8);
++        j.rewind_shield_until = 3.;
++        j.commit_at(Judgement::Miss, 0., 2.);
++        assert!((j.hp() - 1.).abs() < 1e-6);
++        assert_eq!(j.counts()[Judgement::Miss as usize], 1);
++        assert_eq!(j.combo(), 0);
++        j.commit_at(Judgement::Miss, 0., 3.);
++        assert!(j.hp() < 1.);
++        assert_eq!(j.counts()[Judgement::Miss as usize], 2);
++    }
++
+ }
+ 
+ #[rustfmt::skip]
+@@ -1247,6 +1281,15 @@ type Judgements = Vec<(f64, u32, u32, Result<Judgement, bool>, f64, Option<Judge
+ #[derive(Clone)]
+ pub struct ReplayJudgeState(JudgeInner);
+ 
++/// 失误回溯用的判定快照。只保存判定器的累积状态；谱面音符游标由
++/// [`Judge::advance_to`] 在落点处重新定位，因此不需要额外记录。
++#[derive(Clone)]
++pub struct RewindSnapshot {
++    /// 快照时刻，与 `GameScene::res.time` 同一口径。
++    pub time: f64,
++    inner: JudgeInner,
++}
++
+ #[repr(C)]
+ pub struct Judge {
+     phigros: Option<phigros::Engine>,
+@@ -1337,6 +1380,30 @@ impl Judge {
+     pub fn restore_replay_snapshot(&mut self, state: &ReplayJudgeState) {
+         self.inner = state.0.clone();
+     }
++    /// 失误回溯：记录当前判定状态，供 [`Self::restore_rewind`] 回滚。
++    pub fn rewind_snapshot(&self, time: f64) -> RewindSnapshot {
++        RewindSnapshot {
++            time,
++            inner: self.inner.clone(),
++        }
++    }
++    /// 把判定状态回滚到某个快照。连击、判定计数、血量与统计一并恢复；
++    /// 回放录像与 `judgements` 日志不回滚（调用方会用整局重置配合）。
++    pub fn restore_rewind(&mut self, snapshot: &RewindSnapshot) {
++        self.inner = snapshot.inner.clone();
++    }
++    /// 设置回溯无敌的截止时刻（与 `res.time` 同一口径）。
++    pub fn set_rewind_shield(&mut self, until: f64) {
++        self.inner.rewind_shield_until = until;
++    }
++    /// 当前时刻是否仍在回溯无敌时间内。
++    pub fn rewind_shielded(&self, t: f64) -> bool {
++        t < self.inner.rewind_shield_until
++    }
++    /// 回溯无敌的截止时刻（没有无敌时为 0）。
++    pub fn rewind_shield_until(&self) -> f64 {
++        self.inner.rewind_shield_until
++    }
+     pub fn record_replay_offset(&mut self, t: f64, grade: Judgement, diff: f64) {
+         self.inner.push_recent(diff, grade, t);
+     }
+@@ -1466,8 +1533,15 @@ impl Judge {
+         } else {
+             what
+         };
++        // 回溯无敌：任何失误都按 Perfect 记（不影响血量、不断连），
++        // 且不额外播放击打音效（音效由输入路径负责，这里不触发）。
++        let what = if self.rewind_shielded(t) && matches!(what, Judgement::Bad | Judgement::Miss) {
++            Judgement::Perfect
++        } else {
++            what
++        };
+         self.judgements.borrow_mut().push((t, line_id, note_id, Ok(what), diff, None));
+-        self.inner.commit(what, diff);
++        self.inner.commit_at(what, diff, t);
+     }
+ 
+     #[inline]
+diff --git a/prpr/src/scene/game.rs b/prpr/src/scene/game.rs
+index 813496c..d57fc2d 100644
+--- a/prpr/src/scene/game.rs
++++ b/prpr/src/scene/game.rs
+@@ -47,7 +47,7 @@ use crate::{
+     ext::{parse_time, screen_aspect, semi_white, spawn_task, RectExt, SafeTexture, ScaleType},
+     fs::FileSystem,
+     info::{ChartFormat, ChartInfo},
+-    judge::{Judge, Judgement, RecentHit},
++    judge::{Judge, Judgement, RecentHit, RewindSnapshot},
+     parse::{parse_extra_with_bpm, parse_pec, parse_rpe_with_path, SendChart},
+     task::Task,
+     time::TimeManager,
+@@ -63,6 +63,7 @@ use sha2::{Digest, Sha256};
+ use std::{
+     any::Any,
+     cell::RefCell,
++    collections::VecDeque,
+     fs::File,
+     io::{Cursor, ErrorKind},
+     ops::{Deref, DerefMut, Range},
+@@ -619,6 +620,13 @@ enum State {
+     Ending,
+ }
+ 
++/// 一次待落地的失误回溯：落点由 `Starting -> BeforeMusic` 的转场消费。
++struct RewindPending {
++    snapshot: RewindSnapshot,
++    /// 无敌截止时刻，与 `res.time` 同一口径。
++    shield_until: f64,
++}
++
+ pub struct GameScene {
+     pass_rate: pass_rate::Session,
+     pass_rate_editor: Option<pass_rate::Editor>,
+@@ -630,6 +638,14 @@ pub struct GameScene {
+     auto_retry_count: u32,
+     /// 断点续练的起始时刻；由 Starting -> BeforeMusic 的转场消费。
+     retry_from: Option<f64>,
++    /// 失误回溯：最近若干秒内按时间升序排列的判定快照。
++    rewind_snapshots: VecDeque<RewindSnapshot>,
++    /// 回溯落点快照，由 Starting -> BeforeMusic 的转场消费。
++    rewind_pending: Option<RewindPending>,
++    /// 本局已经用掉的回溯次数。
++    rewind_used: u32,
++    /// 最近一次回溯的真实时刻，用于绘制无敌倒计时。
++    rewind_notice: Option<f64>,
+     /// Set when the bounded audio command queue rejected a rate change; retried
+     /// each frame until the channel accepts it.
+     pending_music_rate: Option<f64>,
+@@ -734,6 +750,11 @@ macro_rules! reset {
+         $self.fps_total_time = 0.0;
+         $self.fps_last_frame_time = $tm.real_time();
+         $self.failure = None;
++        // 回溯快照只属于本次尝试：整局重置后一律丢弃。真正需要落地的那一次
++        // 由 `begin_rewind` 在重置之后重新放回 `rewind_pending`。
++        $self.rewind_snapshots.clear();
++        $self.rewind_pending = None;
++        $self.rewind_notice = None;
+         // Notify the recorder immediately, including retries triggered while
+         // rendering the pause menu. No previous attempt survives this reset.
+         $self.judge.set_recording_active(false);
+@@ -1077,6 +1098,10 @@ impl GameScene {
+             failure: None,
+             auto_retry_count: 0,
+             retry_from: None,
++            rewind_snapshots: VecDeque::new(),
++            rewind_pending: None,
++            rewind_used: 0,
++            rewind_notice: None,
+             pending_music_rate: None,
+             practice_loops: 0,
+ 
+@@ -1525,6 +1550,7 @@ impl GameScene {
+                     }
+                     Some(0) => {
+                         self.auto_retry_count = 0;
++                        self.rewind_used = 0;
+                         self.practice_loops = 0;
+                         self.last_practice_accuracy = None;
+                         if self.mode == GameMode::Exercise {
+@@ -1619,6 +1645,34 @@ impl GameScene {
+                 ui.text(t.to_string()).anchor(0.5, 0.5).size(1.).color(c).draw();
+             }
+         }
++        // 回溯提示：淡入阶段说明后退了多少秒，恢复后再显示无敌倒计时。
++        if self.rewind_notice.is_some() {
++            match self.state {
++                State::Starting => {
++                    ui.text(tl!("rewind-title", "sec" => format!("{:.1}", self.res.config.rewind_window())))
++                        .pos(0., 0.)
++                        .anchor(0.5, 0.5)
++                        .size(0.7)
++                        .color(Color { a: 0.85, ..WHITE })
++                        .draw();
++                }
++                State::Playing => {
++                    let remain = self.judge.rewind_shield_until() - self.res.time;
++                    if remain > 0. {
++                        let h = 1. / self.res.aspect_ratio;
++                        ui.text(tl!("rewind-shield", "sec" => format!("{remain:.1}")))
++                            .pos(0., -h + 0.09)
++                            .anchor(0.5, 0.)
++                            .size(0.42)
++                            .color(Color { a: 0.7, ..WHITE })
++                            .draw();
++                    } else {
++                        self.rewind_notice = None;
++                    }
++                }
++                _ => {}
++            }
++        }
+         let touch_size = self.res.config.touch_point_size;
+         let touch_alpha = self.res.config.touch_point_alpha;
+         if self.res.config.touch_debug {
+@@ -1671,6 +1725,151 @@ impl GameScene {
+         Ok(())
+     }
+ 
++    /// 失误回溯：持续记录判定快照，并在检测到失误时把整局回滚到若干秒之前。
++    ///
++    /// `before` 是这一帧更新判定之前各档判定的计数，用于识别「本帧新增的失误」。
++    /// 返回 `true` 表示本帧已经整局重置，调用方应当立刻结束更新。
++    fn update_rewind(&mut self, tm: &mut TimeManager, before: [u32; 8]) -> Result<bool> {
++        // 先拷出需要的配置：后面的采样需要 &mut self，不能长期持有 config 借用。
++        let enabled = self.res.config.rewind_enabled;
++        let trigger = self.res.config.rewind_mode();
++        let limit = self.res.config.rewind_limit;
++        let hp_mode = self.res.config.hp_mode;
++        if !enabled || self.mode != GameMode::Normal || tm.paused() || self.pause_rewind.is_some() {
++            return Ok(false);
++        }
++        if matches!(self.state, State::Playing | State::BeforeMusic) {
++            self.capture_rewind_snapshot();
++        }
++        if !matches!(self.state, State::Playing) || self.failure.is_some() {
++            return Ok(false);
++        }
++        // 无敌时间内不再回溯，否则同一次失误会被反复回滚。
++        if self.judge.rewind_shielded(self.res.time) {
++            return Ok(false);
++        }
++        if limit > 0 && self.rewind_used >= limit {
++            return Ok(false);
++        }
++        let after = self.judge.counts();
++        let triggered = match trigger {
++            // 0：血条归零。没有血条时这一档没有意义。
++            0 => hp_mode && self.judge.hp() <= 0.,
++            1 => {
++                after[Judgement::Bad as usize] > before[Judgement::Bad as usize]
++                    || after[Judgement::Miss as usize] > before[Judgement::Miss as usize]
++            }
++            _ => (0..8usize).any(|grade| {
++                grade != Judgement::Perfect as usize && grade != Judgement::PerfectPlus as usize && after[grade] > before[grade]
++            }),
++        };
++        if !triggered {
++            return Ok(false);
++        }
++        self.begin_rewind(tm)?;
++        Ok(true)
++    }
++
++    /// 回溯落点是否安全：不能落在 Hold 体内（否则那个 Hold 会被整段跳过），
++    /// 也不能紧贴着下一个音符（落地就得马上打）。
++    fn rewind_landing_ok(&self, t: f64) -> bool {
++        self.chart.lines.iter().all(|line| {
++            line.notes.iter().all(|note| {
++                if note.fake {
++                    return true;
++                }
++                match &note.kind {
++                    NoteKind::Hold { end_time, .. } => !(note.time <= t + 1e-6 && *end_time >= t - 1e-6),
++                    _ => note.time <= t - 0.05 || note.time >= t + 0.18,
++                }
++            })
++        })
++    }
++
++    /// 执行一次回溯：判定与血条恢复到 `rewind_seconds` 之前，并给一段无敌时间。
++    fn begin_rewind(&mut self, tm: &mut TimeManager) -> Result<()> {
++        let window = self.res.config.rewind_window();
++        // 无敌时长按真实秒数计：谱面时间在 speed 倍速下走得更快。
++        let shield = self.res.config.rewind_shield() * self.res.config.speed.max(0.1) as f64;
++        // 快照与 `res.time` 同一口径，音频 / 时钟用音乐时间，两者相差一个 offset。
++        let offset = self.offset() as f64;
++        let target = (self.res.time - window).max(0.);
++        // 优先挑落点安全的快照，最多再往回多找 1 秒。
++        let mut picked: Option<RewindSnapshot> = None;
++        for snapshot in self.rewind_snapshots.iter().rev() {
++            if snapshot.time > target + 1e-6 {
++                continue;
++            }
++            if snapshot.time < target - 1.0 {
++                break;
++            }
++            if self.rewind_landing_ok(snapshot.time) {
++                picked = Some(snapshot.clone());
++                break;
++            }
++        }
++        let snapshot = picked
++            .or_else(|| {
++                self.rewind_snapshots
++                    .iter()
++                    .rev()
++                    .find(|snapshot| snapshot.time <= target + 1e-6)
++                    .cloned()
++            })
++            // 记录还没铺满整个回溯窗口（开局前几秒、或刚在暂停里倒退过）时，
++            // 退而求其次回到现有最早的一份，而不是整局重开。
++            .or_else(|| self.rewind_snapshots.front().cloned());
++        let pending = snapshot.map(|snapshot| RewindPending {
++            shield_until: snapshot.time + shield,
++            snapshot,
++        });
++        self.retry_from = pending.as_ref().and_then(|pending| {
++            // 落点 0 由「从头开始」承担，不需要断点续练。
++            (pending.snapshot.time > 0.).then(|| (pending.snapshot.time + offset).max(0.))
++        });
++        self.rewind_used += 1;
++        // 只保留落点之前的历史：连续失误时才能继续往回退，
++        // 而不是每次都被清空后落回同一个位置。
++        if let Some(pending) = &pending {
++            let landing = pending.snapshot.time;
++            self.rewind_snapshots.retain(|snapshot| snapshot.time < landing);
++        }
++        let history = std::mem::take(&mut self.rewind_snapshots);
++        let res = &mut self.res;
++        reset!(self, *res, tm);
++        // `reset!` 会清空快照与待落地的快照，这里把两者放回去。
++        self.rewind_snapshots = history;
++        self.rewind_pending = pending;
++        self.rewind_notice = Some(tm.real_time());
++        // 避免重置后的第一帧用旧时刻把谱面画出来（Starting 会重新淡入）。
++        self.res.alpha = 0.;
++        Ok(())
++    }
++
++    /// 按固定节奏（0.2 秒）给判定器拍快照，只保留回溯窗口内的最近若干份。
++    fn capture_rewind_snapshot(&mut self) {
++        let time = self.res.time;
++        let span = self.res.config.rewind_window() + 5.;
++        if self
++            .rewind_snapshots
++            .back()
++            .map_or(true, |snapshot| time - snapshot.time >= 0.2)
++        {
++            let snapshot = self.judge.rewind_snapshot(time);
++            self.rewind_snapshots.push_back(snapshot);
++            while self.rewind_snapshots.len() > 96 {
++                self.rewind_snapshots.pop_front();
++            }
++        }
++        while self
++            .rewind_snapshots
++            .front()
++            .is_some_and(|snapshot| time - snapshot.time > span)
++        {
++            self.rewind_snapshots.pop_front();
++        }
++    }
++
+     pub fn offset(&self) -> f32 {
+         self.chart.offset + self.res.config.offset + self.info_offset
+     }
+@@ -2036,7 +2235,14 @@ impl Scene for GameScene {
+                         self.pass_rate.start_at(start);
+                         // 断点续练：判定只能向前跳，这里正好是从头快进到目标时刻。
+                         self.music.seek_to(start)?;
+-                        self.judge.advance_to(&mut self.chart, start);
++                        // 回溯快照用的是判定时间轴（`res.time`），与音乐时间差一个 offset。
++                        let judge_start = self.rewind_pending.as_ref().map_or(start, |pending| pending.snapshot.time);
++                        self.judge.advance_to(&mut self.chart, judge_start);
++                    }
++                    if let Some(pending) = self.rewind_pending.take() {
++                        // 判定与血条回滚到失误之前，然后接上无敌时间。
++                        self.judge.restore_rewind(&pending.snapshot);
++                        self.judge.set_rewind_shield(pending.shield_until);
+                     }
+                     self.last_update_time = tm.real_time();
+                     if self.first_in && self.mode == GameMode::Exercise {
+@@ -2187,6 +2393,7 @@ impl Scene for GameScene {
+         let music_time = time;
+         let time = (time - offset as f64).max(0.);
+         self.res.time = time;
++        let rewind_before = self.judge.counts();
+         if !tm.paused() && self.pause_rewind.is_none() && self.mode != GameMode::View {
+             let from = self.judge.judgements.borrow().len();
+             self.judge.update(&mut self.res, &mut self.chart, &mut self.bad_notes);
+@@ -2206,6 +2413,10 @@ impl Scene for GameScene {
+             // still clear the finger's blocked state.
+             self.chart.blocked_touches.clear();
+         }
++        // 失误回溯会整局重置并回到若干秒之前，这一帧剩下的流程都不能再跑。
++        if self.update_rewind(tm, rewind_before)? {
++            return Ok(());
++        }
+         if tm.paused() || self.pause_rewind.is_some() {
+             self.block_audio.suspend(&mut self.music);
+         } else {
+@@ -2243,10 +2454,12 @@ impl Scene for GameScene {
+         }
+         let failed = match self.state {
+             State::Playing => {
+-                empty_life
+-                    || self.res.config.mods.contains(Mods::INSTANT_DEATH_AP)
+-                        && counts[1] + counts[2] + counts[3] + counts[5] + counts[6] + counts[7] > 0
+-                    || self.res.config.mods.contains(Mods::INSTANT_DEATH_FC) && counts[2] + counts[3] > 0
++                // 回溯后的无敌时间内不结算任何失败条件。
++                !self.judge.rewind_shielded(self.res.time)
++                    && (empty_life
++                        || self.res.config.mods.contains(Mods::INSTANT_DEATH_AP)
++                            && counts[1] + counts[2] + counts[3] + counts[5] + counts[6] + counts[7] > 0
++                        || self.res.config.mods.contains(Mods::INSTANT_DEATH_FC) && counts[2] + counts[3] > 0)
+             }
+             // Judgements may still be applied in the first frames of the ending.
+             State::Ending => empty_life,
