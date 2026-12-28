@@ -1824,8 +1824,8 @@ impl GameScene {
 
     /// 本帧新增的判定里，是否真有「到点该打却没打中」的音符。
     ///
-    /// Drag/Flick 只能 Perfect/Miss，且手指靠近就自动判定，不能当作失误依据；
-    /// 提前乱点出来的 Bad 也不算——那时那个音符还没到该打的时候。
+    /// 音符到点却没被接住（含 Drag/Flick 的 Miss）都算失误；
+    /// 只有提前乱点出来的 Bad 不算——那时那个音符还没到该打的时候。
     fn rewind_mistake_due(&self) -> bool {
         let good = self.res.windows.good;
         let judgements = self.judge.judgements.borrow();
@@ -1842,9 +1842,6 @@ impl GameScene {
             let Some(note) = self.chart.lines.get(line as usize).and_then(|line| line.notes.get(id as usize)) else {
                 return false;
             };
-            if matches!(note.kind, NoteKind::Drag | NoteKind::Flick) {
-                return false;
-            }
             !(matches!(grade, Judgement::Bad) && t + 1e-6 < note.time - good)
         })
     }

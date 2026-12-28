@@ -496,7 +496,7 @@ index 2f1782f..183c439 100644
  
      #[inline]
 diff --git a/prpr/src/scene/game.rs b/prpr/src/scene/game.rs
-index 813496c..a6c0509 100644
+index 813496c..d6a7991 100644
 --- a/prpr/src/scene/game.rs
 +++ b/prpr/src/scene/game.rs
 @@ -47,7 +47,7 @@ use crate::{
@@ -639,7 +639,7 @@ index 813496c..a6c0509 100644
          let touch_size = self.res.config.touch_point_size;
          let touch_alpha = self.res.config.touch_point_alpha;
          if self.res.config.touch_debug {
-@@ -1671,6 +1753,232 @@ impl GameScene {
+@@ -1671,6 +1753,229 @@ impl GameScene {
          Ok(())
      }
  
@@ -714,8 +714,8 @@ index 813496c..a6c0509 100644
 +
 +    /// 本帧新增的判定里，是否真有「到点该打却没打中」的音符。
 +    ///
-+    /// Drag/Flick 只能 Perfect/Miss，且手指靠近就自动判定，不能当作失误依据；
-+    /// 提前乱点出来的 Bad 也不算——那时那个音符还没到该打的时候。
++    /// 音符到点却没被接住（含 Drag/Flick 的 Miss）都算失误；
++    /// 只有提前乱点出来的 Bad 不算——那时那个音符还没到该打的时候。
 +    fn rewind_mistake_due(&self) -> bool {
 +        let good = self.res.windows.good;
 +        let judgements = self.judge.judgements.borrow();
@@ -732,9 +732,6 @@ index 813496c..a6c0509 100644
 +            let Some(note) = self.chart.lines.get(line as usize).and_then(|line| line.notes.get(id as usize)) else {
 +                return false;
 +            };
-+            if matches!(note.kind, NoteKind::Drag | NoteKind::Flick) {
-+                return false;
-+            }
 +            !(matches!(grade, Judgement::Bad) && t + 1e-6 < note.time - good)
 +        })
 +    }
@@ -872,7 +869,7 @@ index 813496c..a6c0509 100644
      pub fn offset(&self) -> f32 {
          self.chart.offset + self.res.config.offset + self.info_offset
      }
-@@ -2012,7 +2320,7 @@ impl Scene for GameScene {
+@@ -2012,7 +2317,7 @@ impl Scene for GameScene {
          let capture_replay = !tm.paused() && self.pause_rewind.is_none() && matches!(self.state, State::BeforeMusic | State::Playing);
          let time = match self.state {
              State::Starting => {
@@ -881,7 +878,7 @@ index 813496c..a6c0509 100644
                      self.res.alpha = 1.;
                      self.state = State::BeforeMusic;
                      tm.reset();
-@@ -2036,7 +2344,15 @@ impl Scene for GameScene {
+@@ -2036,7 +2341,15 @@ impl Scene for GameScene {
                          self.pass_rate.start_at(start);
                          // 断点续练：判定只能向前跳，这里正好是从头快进到目标时刻。
                          self.music.seek_to(start)?;
@@ -898,7 +895,7 @@ index 813496c..a6c0509 100644
                      }
                      self.last_update_time = tm.real_time();
                      if self.first_in && self.mode == GameMode::Exercise {
-@@ -2071,6 +2387,9 @@ impl Scene for GameScene {
+@@ -2071,6 +2384,9 @@ impl Scene for GameScene {
                      if !tm.paused() {
                          self.music.play()?;
                      }
@@ -908,7 +905,7 @@ index 813496c..a6c0509 100644
                      self.state = State::Playing;
                  }
                  time
-@@ -2130,7 +2449,10 @@ impl Scene for GameScene {
+@@ -2130,7 +2446,10 @@ impl Scene for GameScene {
                          hist: result.hist.to_vec(),
                          std: result.std,
                      };
@@ -920,7 +917,7 @@ index 813496c..a6c0509 100644
                          None
                      } else {
                          Some(history_record.clone())
-@@ -2187,8 +2509,10 @@ impl Scene for GameScene {
+@@ -2187,8 +2506,10 @@ impl Scene for GameScene {
          let music_time = time;
          let time = (time - offset as f64).max(0.);
          self.res.time = time;
@@ -931,7 +928,7 @@ index 813496c..a6c0509 100644
              self.judge.update(&mut self.res, &mut self.chart, &mut self.bad_notes);
              if self.pass_rate.recording() && self.failure.is_none() && matches!(self.state, State::BeforeMusic | State::Playing | State::Ending) {
                  self.pass_rate.advance(music_time.min(self.res.track_length));
-@@ -2206,6 +2530,10 @@ impl Scene for GameScene {
+@@ -2206,6 +2527,10 @@ impl Scene for GameScene {
              // still clear the finger's blocked state.
              self.chart.blocked_touches.clear();
          }
@@ -942,7 +939,7 @@ index 813496c..a6c0509 100644
          if tm.paused() || self.pause_rewind.is_some() {
              self.block_audio.suspend(&mut self.music);
          } else {
-@@ -2243,10 +2571,12 @@ impl Scene for GameScene {
+@@ -2243,10 +2568,12 @@ impl Scene for GameScene {
          }
          let failed = match self.state {
              State::Playing => {
