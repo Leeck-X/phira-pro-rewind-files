@@ -16,7 +16,7 @@ index 3e4734d..30cbaae 100644
  item-offline = Offline Mode
  item-offline-sub = Disable all online functionality.
 diff --git a/phira/locales/en-US/song.ftl b/phira/locales/en-US/song.ftl
-index ad8eca4..e28d2dc 100644
+index ad8eca4..3020dcf 100644
 --- a/phira/locales/en-US/song.ftl
 +++ b/phira/locales/en-US/song.ftl
 @@ -19,7 +19,9 @@ play-switch-to-offline = Switch to offline mode?
@@ -24,9 +24,9 @@ index ad8eca4..e28d2dc 100644
  delete = Delete
  rate = Rate
 -exercise = Practice
-+exercise = Practice · Normal
-+exercise-miss = Practice · Mistakes
-+exercise-perfect = Practice · Perfection
++exercise = Practice (Normal)
++exercise-miss = Practice (Mistakes)
++exercise-perfect = Practice (Perfection)
  offset = Adjust Offset
  unlock = View Unlock Video
  edit-cancel = Cancel
@@ -48,7 +48,7 @@ index 87a9ba8..457316d 100644
  item-offline = 离线模式
  item-offline-sub = 在离线模式下将不能上传成绩
 diff --git a/phira/locales/zh-CN/song.ftl b/phira/locales/zh-CN/song.ftl
-index 825e61e..0de24c0 100644
+index 825e61e..2b8fc99 100644
 --- a/phira/locales/zh-CN/song.ftl
 +++ b/phira/locales/zh-CN/song.ftl
 @@ -25,7 +25,9 @@ switched-to-offline = 已切换到离线模式
@@ -56,9 +56,9 @@ index 825e61e..0de24c0 100644
  delete = 删除
  rate = 评分
 -exercise = 练习
-+exercise = 练习模式 · 普通
-+exercise-miss = 练习模式 · 失误
-+exercise-perfect = 练习模式 · 精益求精
++exercise = 练习模式（普通）
++exercise-miss = 练习模式（失误）
++exercise-perfect = 练习模式（精益求精）
  offset = 调整延迟
  unlock = 播放解锁动画
  

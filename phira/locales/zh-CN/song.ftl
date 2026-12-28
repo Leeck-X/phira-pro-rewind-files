@@ -25,9 +25,9 @@ switched-to-offline = 已切换到离线模式
 
 delete = 删除
 rate = 评分
-exercise = 练习模式 · 普通
-exercise-miss = 练习模式 · 失误
-exercise-perfect = 练习模式 · 精益求精
+exercise = 练习模式（普通）
+exercise-miss = 练习模式（失误）
+exercise-perfect = 练习模式（精益求精）
 offset = 调整延迟
 unlock = 播放解锁动画
 
