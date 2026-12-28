@@ -498,7 +498,7 @@ index 2f1782f..183c439 100644
  
      #[inline]
 diff --git a/prpr/src/scene/game.rs b/prpr/src/scene/game.rs
-index 813496c..8585973 100644
+index 813496c..6071d44 100644
 --- a/prpr/src/scene/game.rs
 +++ b/prpr/src/scene/game.rs
 @@ -47,7 +47,7 @@ use crate::{
@@ -609,7 +609,7 @@ index 813496c..8585973 100644
                          self.practice_loops = 0;
                          self.last_practice_accuracy = None;
                          if self.mode == GameMode::Exercise {
-@@ -1619,6 +1669,83 @@ impl GameScene {
+@@ -1619,6 +1669,84 @@ impl GameScene {
                  ui.text(t.to_string()).anchor(0.5, 0.5).size(1.).color(c).draw();
              }
          }
@@ -654,17 +654,18 @@ index 813496c..8585973 100644
 +                let red = Color::new(1., 0.42, 0.42, 0.95);
 +                if let Some((line, id)) = self.mistake_note {
 +                    if let Some(note) = self.chart.lines.get(line as usize).and_then(|line| line.notes.get(id as usize)) {
-+                        let tr = self.chart.lines[line as usize].now_transform(&self.res, &self.chart.lines);
++                        let line_tr = self.chart.lines[line as usize].now_transform(&self.res, &self.chart.lines);
++                        let flip = if self.res.config.flip_x() { -1. } else { 1. };
++                        let tr = line_tr * Matrix::identity().append_nonuniform_scaling(&Vector::new(flip, 1.));
 +                        let x = note.object.translation.0.now();
 +                        let pulse = 1. + 0.12 * (tm.real_time() as f32 * 6.).sin();
 +                        ui.with(tr, |ui| {
-+                            let (w, t) = (0.17 * pulse, 0.035);
-+                            let y = -0.12 * pulse;
-+                            ui.fill_rect(Rect::new(x - w, y - 0.12 * pulse, w * 2., 0.24 * pulse), Color { a: 0.25, ..red });
-+                            ui.fill_rect(Rect::new(x - w, y - 0.12 * pulse, w * 2., t), red);
-+                            ui.fill_rect(Rect::new(x - w, y + 0.12 * pulse - t, w * 2., t), red);
-+                            ui.fill_rect(Rect::new(x - w, y - 0.12 * pulse, t, 0.24 * pulse), red);
-+                            ui.fill_rect(Rect::new(x + w - t, y - 0.12 * pulse, t, 0.24 * pulse), red);
++                            // 只有四条细边框的空心方框，上下对称地圈住判定线上的位置。
++                            let (w, hh, t) = (0.11 * pulse, 0.17 * pulse, 0.012);
++                            ui.fill_rect(Rect::new(x - w, hh - t, w * 2., t), red);
++                            ui.fill_rect(Rect::new(x - w, -hh, w * 2., t), red);
++                            ui.fill_rect(Rect::new(x - w, -hh, t, hh * 2.), red);
++                            ui.fill_rect(Rect::new(x + w - t, -hh, t, hh * 2.), red);
 +                        });
 +                    }
 +                }
@@ -693,7 +694,7 @@ index 813496c..8585973 100644
          let touch_size = self.res.config.touch_point_size;
          let touch_alpha = self.res.config.touch_point_alpha;
          if self.res.config.touch_debug {
-@@ -1671,6 +1798,191 @@ impl GameScene {
+@@ -1671,6 +1799,191 @@ impl GameScene {
          Ok(())
      }
  
@@ -885,7 +886,7 @@ index 813496c..8585973 100644
      pub fn offset(&self) -> f32 {
          self.chart.offset + self.res.config.offset + self.info_offset
      }
-@@ -2036,7 +2348,14 @@ impl Scene for GameScene {
+@@ -2036,7 +2349,14 @@ impl Scene for GameScene {
                          self.pass_rate.start_at(start);
                          // 断点续练：判定只能向前跳，这里正好是从头快进到目标时刻。
                          self.music.seek_to(start)?;
@@ -901,7 +902,7 @@ index 813496c..8585973 100644
                      }
                      self.last_update_time = tm.real_time();
                      if self.first_in && self.mode == GameMode::Exercise {
-@@ -2130,7 +2449,10 @@ impl Scene for GameScene {
+@@ -2130,7 +2450,10 @@ impl Scene for GameScene {
                          hist: result.hist.to_vec(),
                          std: result.std,
                      };
@@ -913,7 +914,7 @@ index 813496c..8585973 100644
                          None
                      } else {
                          Some(history_record.clone())
-@@ -2187,6 +2509,7 @@ impl Scene for GameScene {
+@@ -2187,6 +2510,7 @@ impl Scene for GameScene {
          let music_time = time;
          let time = (time - offset as f64).max(0.);
          self.res.time = time;
@@ -921,7 +922,7 @@ index 813496c..8585973 100644
          if !tm.paused() && self.pause_rewind.is_none() && self.mode != GameMode::View {
              let from = self.judge.judgements.borrow().len();
              self.judge.update(&mut self.res, &mut self.chart, &mut self.bad_notes);
-@@ -2206,6 +2529,10 @@ impl Scene for GameScene {
+@@ -2206,6 +2530,10 @@ impl Scene for GameScene {
              // still clear the finger's blocked state.
              self.chart.blocked_touches.clear();
          }
@@ -932,7 +933,7 @@ index 813496c..8585973 100644
          if tm.paused() || self.pause_rewind.is_some() {
              self.block_audio.suspend(&mut self.music);
          } else {
-@@ -2243,10 +2570,12 @@ impl Scene for GameScene {
+@@ -2243,10 +2571,12 @@ impl Scene for GameScene {
          }
          let failed = match self.state {
              State::Playing => {

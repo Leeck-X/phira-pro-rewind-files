@@ -1710,17 +1710,18 @@ impl GameScene {
                 let red = Color::new(1., 0.42, 0.42, 0.95);
                 if let Some((line, id)) = self.mistake_note {
                     if let Some(note) = self.chart.lines.get(line as usize).and_then(|line| line.notes.get(id as usize)) {
-                        let tr = self.chart.lines[line as usize].now_transform(&self.res, &self.chart.lines);
+                        let line_tr = self.chart.lines[line as usize].now_transform(&self.res, &self.chart.lines);
+                        let flip = if self.res.config.flip_x() { -1. } else { 1. };
+                        let tr = line_tr * Matrix::identity().append_nonuniform_scaling(&Vector::new(flip, 1.));
                         let x = note.object.translation.0.now();
                         let pulse = 1. + 0.12 * (tm.real_time() as f32 * 6.).sin();
                         ui.with(tr, |ui| {
-                            let (w, t) = (0.17 * pulse, 0.035);
-                            let y = -0.12 * pulse;
-                            ui.fill_rect(Rect::new(x - w, y - 0.12 * pulse, w * 2., 0.24 * pulse), Color { a: 0.25, ..red });
-                            ui.fill_rect(Rect::new(x - w, y - 0.12 * pulse, w * 2., t), red);
-                            ui.fill_rect(Rect::new(x - w, y + 0.12 * pulse - t, w * 2., t), red);
-                            ui.fill_rect(Rect::new(x - w, y - 0.12 * pulse, t, 0.24 * pulse), red);
-                            ui.fill_rect(Rect::new(x + w - t, y - 0.12 * pulse, t, 0.24 * pulse), red);
+                            // 只有四条细边框的空心方框，上下对称地圈住判定线上的位置。
+                            let (w, hh, t) = (0.11 * pulse, 0.17 * pulse, 0.012);
+                            ui.fill_rect(Rect::new(x - w, hh - t, w * 2., t), red);
+                            ui.fill_rect(Rect::new(x - w, -hh, w * 2., t), red);
+                            ui.fill_rect(Rect::new(x - w, -hh, t, hh * 2.), red);
+                            ui.fill_rect(Rect::new(x + w - t, -hh, t, hh * 2.), red);
                         });
                     }
                 }
