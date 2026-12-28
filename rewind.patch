@@ -321,7 +321,7 @@ index bc54bad..7d6917a 100644
      pub fn non_official_items(&self, run_mods: Mods) -> Vec<&'static str> {
          let mods = self.mods | run_mods;
 diff --git a/prpr/src/judge.rs b/prpr/src/judge.rs
-index 2f1782f..183c439 100644
+index 2f1782f..9da40b8 100644
 --- a/prpr/src/judge.rs
 +++ b/prpr/src/judge.rs
 @@ -194,7 +194,7 @@ impl JudgeStatus {
@@ -366,43 +366,20 @@ index 2f1782f..183c439 100644
          let what = if !self.grading.perfect_plus && matches!(what, Judgement::PerfectPlus) {
              Judgement::Perfect
          } else {
-@@ -503,6 +514,8 @@ impl JudgeInner {
+@@ -503,6 +514,12 @@ impl JudgeInner {
              what
          };
          use Judgement::*;
-+        // 回溯无敌：Bad/Miss 的生存与连击惩罚全部免除。
-+        let shielded = t < self.rewind_shield_until && matches!(what, Bad | Miss);
++        // 回溯无敌：任何非完美判定都按 Perfect 记账，不断连、不扣血、不影响准确率。
++        let what = if t < self.rewind_shield_until && !matches!(what, Perfect | PerfectPlus) {
++            Perfect
++        } else {
++            what
++        };
          if matches!(what, Judgement::Good) {
              self.diffs.push(diff);
          }
-@@ -514,10 +527,14 @@ impl JudgeInner {
-         self.counts[what as usize] += 1;
-         self.perfect_combo = if matches!(what, Perfect | PerfectPlus) {
-             self.perfect_combo + 1
-+        } else if shielded {
-+            self.perfect_combo
-         } else {
-             0
-         };
--        self.health.apply(what);
-+        if !shielded {
-+            self.health.apply(what);
-+        }
-         match what {
-             Perfect | PerfectPlus | Great | Good | Ok | Meh => {
-                 self.combo += 1;
-@@ -526,7 +543,9 @@ impl JudgeInner {
-                 }
-             }
-             _ => {
--                self.combo = 0;
-+                if !shielded {
-+                    self.combo = 0;
-+                }
-             }
-         }
-     }
-@@ -544,6 +563,7 @@ impl JudgeInner {
+@@ -544,6 +561,7 @@ impl JudgeInner {
          self.offset_sum = 0.;
          self.hist = [0; HIST_BUCKETS];
          self.health.reset();
@@ -410,22 +387,24 @@ index 2f1782f..183c439 100644
      }
  
      /// Perfect+ 与 Perfect 同权，因此结果与接入 Perfect+ 之前逐位相同。
-@@ -1233,6 +1253,20 @@ mod tests {
+@@ -1233,6 +1251,22 @@ mod tests {
          assert_eq!(j.recent_hits().len(), MAX_RECENT_HITS);
      }
  
-+    /// 失误回溯的无敌时间：窗口内的 Bad/Miss 只计数、断连，不扣血；窗口外照常扣血。
++    /// 失误回溯的无敌时间：窗口内任何非完美判定都按 Perfect 记账（不断连、不扣血）。
 +    #[test]
-+    fn rewind_shield_keeps_judgement_but_skips_damage() {
++    fn rewind_shield_turns_mistakes_into_perfect() {
 +        let mut j = JudgeInner::new(8);
 +        j.rewind_shield_until = 3.;
 +        j.commit_at(Judgement::Miss, 0., 2.);
 +        assert!((j.hp() - 1.).abs() < 1e-6);
-+        assert_eq!(j.counts()[Judgement::Miss as usize], 1);
-+        assert_eq!(j.combo(), 0);
++        assert_eq!(j.counts()[Judgement::Perfect as usize], 1);
++        assert_eq!(j.counts()[Judgement::Miss as usize], 0);
++        assert_eq!(j.combo(), 1);
 +        j.commit_at(Judgement::Miss, 0., 3.);
 +        assert!(j.hp() < 1.);
-+        assert_eq!(j.counts()[Judgement::Miss as usize], 2);
++        assert_eq!(j.counts()[Judgement::Miss as usize], 1);
++        assert_eq!(j.combo(), 0);
 +    }
 +
  }
@@ -482,9 +461,9 @@ index 2f1782f..183c439 100644
          } else {
              what
          };
-+        // 回溯无敌：任何失误都按 Perfect 记（不影响血量、不断连），
++        // 回溯无敌：任何非完美判定都按 Perfect 记（不断连、不扣血），
 +        // 且不额外播放击打音效（音效由输入路径负责，这里不触发）。
-+        let what = if self.rewind_shielded(t) && matches!(what, Judgement::Bad | Judgement::Miss) {
++        let what = if self.rewind_shielded(t) && !matches!(what, Judgement::Perfect | Judgement::PerfectPlus) {
 +            Judgement::Perfect
 +        } else {
 +            what
@@ -496,7 +475,7 @@ index 2f1782f..183c439 100644
  
      #[inline]
 diff --git a/prpr/src/scene/game.rs b/prpr/src/scene/game.rs
-index 813496c..d6a7991 100644
+index 813496c..f4e974e 100644
 --- a/prpr/src/scene/game.rs
 +++ b/prpr/src/scene/game.rs
 @@ -47,7 +47,7 @@ use crate::{
@@ -588,7 +567,20 @@ index 813496c..d6a7991 100644
                          self.practice_loops = 0;
                          self.last_practice_accuracy = None;
                          if self.mode == GameMode::Exercise {
-@@ -1619,6 +1657,50 @@ impl GameScene {
+@@ -1542,6 +1580,12 @@ impl GameScene {
+                         #[cfg(target_env = "ohos")]
+                         miniquad::native::set_interceptor_state(true);
+                     }
++                    Some(1) if self.mistake_pause.is_some() => {
++                        // 失误暂停后点继续：回溯由下一帧的 `begin_rewind` 直接完成，
++                        // 不再做原版的「倒退 3 秒 + 3-2-1 倒计时」，避免多一段黑屏。
++                        tm.speed = res.config.speed as _;
++                        tm.resume();
++                    }
+                     Some(1) => {
+                         if self.mode == GameMode::Exercise && (tm.now() > self.exercise_range.end || tm.now() < self.exercise_range.start) {
+                             tm.seek_to(self.exercise_range.start);
+@@ -1619,6 +1663,50 @@ impl GameScene {
                  ui.text(t.to_string()).anchor(0.5, 0.5).size(1.).color(c).draw();
              }
          }
@@ -639,7 +631,7 @@ index 813496c..d6a7991 100644
          let touch_size = self.res.config.touch_point_size;
          let touch_alpha = self.res.config.touch_point_alpha;
          if self.res.config.touch_debug {
-@@ -1671,6 +1753,229 @@ impl GameScene {
+@@ -1671,6 +1759,234 @@ impl GameScene {
          Ok(())
      }
  
@@ -755,8 +747,13 @@ index 813496c..d6a7991 100644
 +    /// 执行一次回溯：判定与血条恢复到 `rewind_seconds` 之前，并给一段无敌时间。
 +    fn begin_rewind(&mut self, tm: &mut TimeManager) -> Result<()> {
 +        let window = self.res.config.rewind_window();
-+        // 无敌时长按真实秒数计：谱面时间在 speed 倍速下走得更快。
-+        let shield = self.res.config.rewind_shield() * self.res.config.speed.max(0.1) as f64;
++        // 「暂停 → 点继续后回溯」已经给过反应时间，落地不再送无敌。
++        // 其余情况的无敌时长按真实秒数计：谱面时间在 speed 倍速下走得更快。
++        let shield = if self.res.config.rewind_after() == 2 {
++            0.
++        } else {
++            self.res.config.rewind_shield() * self.res.config.speed.max(0.1) as f64
++        };
 +        // 快照与 `res.time` 同一口径，音频 / 时钟用音乐时间，两者相差一个 offset。
 +        let offset = self.offset() as f64;
 +        let target = (self.res.time - window).max(0.);
@@ -869,7 +866,7 @@ index 813496c..d6a7991 100644
      pub fn offset(&self) -> f32 {
          self.chart.offset + self.res.config.offset + self.info_offset
      }
-@@ -2012,7 +2317,7 @@ impl Scene for GameScene {
+@@ -2012,7 +2328,7 @@ impl Scene for GameScene {
          let capture_replay = !tm.paused() && self.pause_rewind.is_none() && matches!(self.state, State::BeforeMusic | State::Playing);
          let time = match self.state {
              State::Starting => {
@@ -878,7 +875,7 @@ index 813496c..d6a7991 100644
                      self.res.alpha = 1.;
                      self.state = State::BeforeMusic;
                      tm.reset();
-@@ -2036,7 +2341,15 @@ impl Scene for GameScene {
+@@ -2036,7 +2352,15 @@ impl Scene for GameScene {
                          self.pass_rate.start_at(start);
                          // 断点续练：判定只能向前跳，这里正好是从头快进到目标时刻。
                          self.music.seek_to(start)?;
@@ -895,7 +892,7 @@ index 813496c..d6a7991 100644
                      }
                      self.last_update_time = tm.real_time();
                      if self.first_in && self.mode == GameMode::Exercise {
-@@ -2071,6 +2384,9 @@ impl Scene for GameScene {
+@@ -2071,6 +2395,9 @@ impl Scene for GameScene {
                      if !tm.paused() {
                          self.music.play()?;
                      }
@@ -905,7 +902,7 @@ index 813496c..d6a7991 100644
                      self.state = State::Playing;
                  }
                  time
-@@ -2130,7 +2446,10 @@ impl Scene for GameScene {
+@@ -2130,7 +2457,10 @@ impl Scene for GameScene {
                          hist: result.hist.to_vec(),
                          std: result.std,
                      };
@@ -917,7 +914,7 @@ index 813496c..d6a7991 100644
                          None
                      } else {
                          Some(history_record.clone())
-@@ -2187,8 +2506,10 @@ impl Scene for GameScene {
+@@ -2187,8 +2517,10 @@ impl Scene for GameScene {
          let music_time = time;
          let time = (time - offset as f64).max(0.);
          self.res.time = time;
@@ -928,7 +925,7 @@ index 813496c..d6a7991 100644
              self.judge.update(&mut self.res, &mut self.chart, &mut self.bad_notes);
              if self.pass_rate.recording() && self.failure.is_none() && matches!(self.state, State::BeforeMusic | State::Playing | State::Ending) {
                  self.pass_rate.advance(music_time.min(self.res.track_length));
-@@ -2206,6 +2527,10 @@ impl Scene for GameScene {
+@@ -2206,6 +2538,10 @@ impl Scene for GameScene {
              // still clear the finger's blocked state.
              self.chart.blocked_touches.clear();
          }
@@ -939,7 +936,7 @@ index 813496c..d6a7991 100644
          if tm.paused() || self.pause_rewind.is_some() {
              self.block_audio.suspend(&mut self.music);
          } else {
-@@ -2243,10 +2568,12 @@ impl Scene for GameScene {
+@@ -2243,10 +2579,12 @@ impl Scene for GameScene {
          }
          let failed = match self.state {
              State::Playing => {

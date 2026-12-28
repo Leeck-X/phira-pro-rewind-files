@@ -1580,6 +1580,12 @@ impl GameScene {
                         #[cfg(target_env = "ohos")]
                         miniquad::native::set_interceptor_state(true);
                     }
+                    Some(1) if self.mistake_pause.is_some() => {
+                        // 失误暂停后点继续：回溯由下一帧的 `begin_rewind` 直接完成，
+                        // 不再做原版的「倒退 3 秒 + 3-2-1 倒计时」，避免多一段黑屏。
+                        tm.speed = res.config.speed as _;
+                        tm.resume();
+                    }
                     Some(1) => {
                         if self.mode == GameMode::Exercise && (tm.now() > self.exercise_range.end || tm.now() < self.exercise_range.start) {
                             tm.seek_to(self.exercise_range.start);
@@ -1865,8 +1871,13 @@ impl GameScene {
     /// 执行一次回溯：判定与血条恢复到 `rewind_seconds` 之前，并给一段无敌时间。
     fn begin_rewind(&mut self, tm: &mut TimeManager) -> Result<()> {
         let window = self.res.config.rewind_window();
-        // 无敌时长按真实秒数计：谱面时间在 speed 倍速下走得更快。
-        let shield = self.res.config.rewind_shield() * self.res.config.speed.max(0.1) as f64;
+        // 「暂停 → 点继续后回溯」已经给过反应时间，落地不再送无敌。
+        // 其余情况的无敌时长按真实秒数计：谱面时间在 speed 倍速下走得更快。
+        let shield = if self.res.config.rewind_after() == 2 {
+            0.
+        } else {
+            self.res.config.rewind_shield() * self.res.config.speed.max(0.1) as f64
+        };
         // 快照与 `res.time` 同一口径，音频 / 时钟用音乐时间，两者相差一个 offset。
         let offset = self.offset() as f64;
         let target = (self.res.time - window).max(0.);

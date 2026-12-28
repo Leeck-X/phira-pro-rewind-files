@@ -514,8 +514,12 @@ impl JudgeInner {
             what
         };
         use Judgement::*;
-        // 回溯无敌：Bad/Miss 的生存与连击惩罚全部免除。
-        let shielded = t < self.rewind_shield_until && matches!(what, Bad | Miss);
+        // 回溯无敌：任何非完美判定都按 Perfect 记账，不断连、不扣血、不影响准确率。
+        let what = if t < self.rewind_shield_until && !matches!(what, Perfect | PerfectPlus) {
+            Perfect
+        } else {
+            what
+        };
         if matches!(what, Judgement::Good) {
             self.diffs.push(diff);
         }
@@ -527,14 +531,10 @@ impl JudgeInner {
         self.counts[what as usize] += 1;
         self.perfect_combo = if matches!(what, Perfect | PerfectPlus) {
             self.perfect_combo + 1
-        } else if shielded {
-            self.perfect_combo
         } else {
             0
         };
-        if !shielded {
-            self.health.apply(what);
-        }
+        self.health.apply(what);
         match what {
             Perfect | PerfectPlus | Great | Good | Ok | Meh => {
                 self.combo += 1;
@@ -543,9 +543,7 @@ impl JudgeInner {
                 }
             }
             _ => {
-                if !shielded {
-                    self.combo = 0;
-                }
+                self.combo = 0;
             }
         }
     }
@@ -1253,18 +1251,20 @@ mod tests {
         assert_eq!(j.recent_hits().len(), MAX_RECENT_HITS);
     }
 
-    /// 失误回溯的无敌时间：窗口内的 Bad/Miss 只计数、断连，不扣血；窗口外照常扣血。
+    /// 失误回溯的无敌时间：窗口内任何非完美判定都按 Perfect 记账（不断连、不扣血）。
     #[test]
-    fn rewind_shield_keeps_judgement_but_skips_damage() {
+    fn rewind_shield_turns_mistakes_into_perfect() {
         let mut j = JudgeInner::new(8);
         j.rewind_shield_until = 3.;
         j.commit_at(Judgement::Miss, 0., 2.);
         assert!((j.hp() - 1.).abs() < 1e-6);
-        assert_eq!(j.counts()[Judgement::Miss as usize], 1);
-        assert_eq!(j.combo(), 0);
+        assert_eq!(j.counts()[Judgement::Perfect as usize], 1);
+        assert_eq!(j.counts()[Judgement::Miss as usize], 0);
+        assert_eq!(j.combo(), 1);
         j.commit_at(Judgement::Miss, 0., 3.);
         assert!(j.hp() < 1.);
-        assert_eq!(j.counts()[Judgement::Miss as usize], 2);
+        assert_eq!(j.counts()[Judgement::Miss as usize], 1);
+        assert_eq!(j.combo(), 0);
     }
 
 }
@@ -1533,9 +1533,9 @@ impl Judge {
         } else {
             what
         };
-        // 回溯无敌：任何失误都按 Perfect 记（不影响血量、不断连），
+        // 回溯无敌：任何非完美判定都按 Perfect 记（不断连、不扣血），
         // 且不额外播放击打音效（音效由输入路径负责，这里不触发）。
-        let what = if self.rewind_shielded(t) && matches!(what, Judgement::Bad | Judgement::Miss) {
+        let what = if self.rewind_shielded(t) && !matches!(what, Judgement::Perfect | Judgement::PerfectPlus) {
             Judgement::Perfect
         } else {
             what
