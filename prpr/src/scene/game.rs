@@ -483,6 +483,15 @@ mod debug_overlay_tests {
 /// 开启 AUTOPLAY 时**硬编码**为 `AUTOPLAY`：绝不允许被配置改写成 `combo` / `C0MB0`
 /// 这类形似「手动游玩」的变体 —— 否则可以用自动演奏录出看起来像手元 / 屏元的视频。
 /// 其余情况用配置里的自定义文字，留空则回退到 `COMBO`。
+/// 本帧新增的失误里最严重的一档，只用于失误暂停时的提示文字。
+fn new_mistake(before: [u32; 8], after: [u32; 8]) -> Judgement {
+    use Judgement::*;
+    [Miss, Bad, Meh, Ok, Good, Great]
+        .into_iter()
+        .find(|grade| after[*grade as usize] > before[*grade as usize])
+        .unwrap_or(Miss)
+}
+
 fn combo_label(config: &crate::config::Config) -> &str {
     if config.autoplay() {
         "AUTOPLAY"
@@ -646,6 +655,12 @@ pub struct GameScene {
     rewind_used: u32,
     /// 最近一次回溯的真实时刻，用于绘制无敌倒计时。
     rewind_notice: Option<f64>,
+    /// 失误暂停状态：`Some(true)` 表示点继续后回溯，`Some(false)` 只是暂停。
+    mistake_pause: Option<bool>,
+    /// 触发暂停的那次失误判定档，用于局内提示。
+    mistake_grade: Option<Judgement>,
+    /// 触发暂停的真实时刻，用于抖动动画。
+    mistake_at: f64,
     /// Set when the bounded audio command queue rejected a rate change; retried
     /// each frame until the channel accepts it.
     pending_music_rate: Option<f64>,
@@ -754,6 +769,8 @@ macro_rules! reset {
         // 由 `begin_rewind` 在重置之后重新放回 `rewind_pending`。
         $self.rewind_snapshots.clear();
         $self.rewind_pending = None;
+        $self.mistake_pause = None;
+        $self.mistake_grade = None;
         $self.rewind_notice = None;
         // Notify the recorder immediately, including retries triggered while
         // rendering the pause menu. No previous attempt survives this reset.
@@ -1102,6 +1119,9 @@ impl GameScene {
             rewind_pending: None,
             rewind_used: 0,
             rewind_notice: None,
+            mistake_pause: None,
+            mistake_grade: None,
+            mistake_at: 0.,
             pending_music_rate: None,
             practice_loops: 0,
 
@@ -1660,19 +1680,46 @@ impl GameScene {
                     let remain = self.judge.rewind_shield_until() - self.res.time;
                     if remain > 0. {
                         let h = 1. / self.res.aspect_ratio;
-                        let w = h * self.res.aspect_ratio;
-                        // 放在左上角（暂停键下方），避免与顶部居中的连击数重叠。
+                        // 放在连击数下方，字号放大。
                         ui.text(tl!("rewind-shield", "sec" => format!("{remain:.1}")))
-                            .pos(-w / 2. + 0.30, -h + 0.30)
-                            .anchor(0., 0.)
-                            .size(0.36)
-                            .color(Color { a: 0.7, ..WHITE })
+                            .pos(0., -h + 0.66)
+                            .anchor(0.5, 0.)
+                            .size(0.55)
+                            .color(Color { a: 0.75, ..WHITE })
                             .draw();
                     } else {
                         self.rewind_notice = None;
                     }
                 }
                 _ => {}
+            }
+        }
+        // 失误暂停：抖动提示是哪一档判定出错，画面停在失误那一刻（音符仍可见）。
+        if let Some(grade) = self.mistake_grade {
+            if tm.paused() {
+                let shake = ((tm.real_time() - self.mistake_at) * 34.).sin() as f32 * 0.025;
+                let name = crate::judge::GRADE_ORDER
+                    .iter()
+                    .find(|(index, _)| *index == grade as usize)
+                    .map_or("MISS", |(_, name)| *name);
+                let h = 1. / self.res.aspect_ratio;
+                ui.text(tl!("rewind-paused-title", "grade" => name))
+                    .pos(shake, -h + 0.12)
+                    .anchor(0.5, 0.)
+                    .size(0.9)
+                    .color(Color::new(1., 0.35, 0.35, 0.9))
+                    .draw();
+                let hint = if self.mistake_pause == Some(true) {
+                    tl!("rewind-paused-rewind")
+                } else {
+                    tl!("rewind-paused-continue")
+                };
+                ui.text(hint.as_ref())
+                    .pos(shake, -h + 0.62)
+                    .anchor(0.5, 0.)
+                    .size(0.42)
+                    .color(Color { a: 0.85, ..WHITE })
+                    .draw();
             }
         }
         let touch_size = self.res.config.touch_point_size;
@@ -1736,7 +1783,23 @@ impl GameScene {
         let trigger = self.res.config.rewind_mode();
         let limit = self.res.config.rewind_limit;
         // 回溯只属于练习模式：普通游玩、观演、段位等一律不提供。
-        if trigger == 0 || self.mode != GameMode::Exercise || tm.paused() || self.pause_rewind.is_some() {
+        if trigger == 0 || self.mode != GameMode::Exercise {
+            return Ok(false);
+        }
+        // 上一次失误挂起的暂停：玩家点「继续」之后才决定要不要回溯。
+        if let Some(rewind) = self.mistake_pause {
+            if tm.paused() {
+                return Ok(false);
+            }
+            self.mistake_pause = None;
+            self.mistake_grade = None;
+            if rewind {
+                self.begin_rewind(tm)?;
+                return Ok(true);
+            }
+            return Ok(false);
+        }
+        if tm.paused() || self.pause_rewind.is_some() {
             return Ok(false);
         }
         if matches!(self.state, State::Playing | State::BeforeMusic) {
@@ -1761,8 +1824,21 @@ impl GameScene {
         if !triggered {
             return Ok(false);
         }
-        self.begin_rewind(tm)?;
-        Ok(true)
+        match self.res.config.rewind_after() {
+            0 => {
+                self.begin_rewind(tm)?;
+                Ok(true)
+            }
+            mode => {
+                // 先停住画面：保留失误那一刻的谱面，冻结在音符上。
+                self.mistake_pause = Some(mode == 2);
+                self.mistake_grade = Some(new_mistake(before, after));
+                self.mistake_at = tm.real_time();
+                tm.pause();
+                self.music.pause()?;
+                Ok(true)
+            }
+        }
     }
 
     /// 回溯落点是否安全：不能落在 Hold 体内（否则那个 Hold 会被整段跳过），

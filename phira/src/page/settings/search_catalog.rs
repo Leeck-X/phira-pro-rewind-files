@@ -70,6 +70,7 @@
     (2, "item-rewind"),
     (2, "item-rewind-invincible"),
     (2, "item-rewind-limit"),
+    (2, "item-rewind-after"),
     (2, "item-combo-text"),
     (2, "item-judge-chart"),
     (2, "item-hp-color"),

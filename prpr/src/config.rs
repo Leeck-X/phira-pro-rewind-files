@@ -298,6 +298,8 @@ pub struct Config {
     pub rewind_invincible: f32,
     /// 每局回溯次数上限；0 表示不限次数。
     pub rewind_limit: u32,
+    /// 失误后的处理：0 = 直接回溯，1 = 只暂停，2 = 暂停，点继续后再回溯。
+    pub rewind_after: u8,
     /// 变速练习：练习模式每完成一圈就提速一档。
     pub practice_ramp: bool,
     #[serde(default)]
@@ -511,6 +513,7 @@ impl Default for Config {
             rewind_seconds: 5.,
             rewind_invincible: 3.,
             rewind_limit: 10,
+            rewind_after: 0,
             practice_ramp: false,
             practice: Default::default(),
             practice_active: false,
@@ -632,6 +635,11 @@ impl Config {
     /// 练习回溯档位（0 关闭 / 1 Bad・Miss / 2 任意非 Perfect）。
     pub fn rewind_mode(&self) -> u8 {
         self.rewind_trigger.min(2)
+    }
+
+    /// 失误后的处理（0 直接回溯 / 1 只暂停 / 2 暂停后点继续再回溯）。
+    pub fn rewind_after(&self) -> u8 {
+        self.rewind_after.min(2)
     }
 
     /// Global judgement switches and per-chart mods are independent sources.
