@@ -1965,10 +1965,40 @@ impl GameScene {
         reset!(self, *res, tm);
         // `reset!` 会清空快照与待落地的快照，这里把两者放回去。
         self.rewind_snapshots = history;
-        self.rewind_pending = pending;
         self.rewind_notice = Some(tm.real_time());
-        // 避免重置后的第一帧用旧时刻把谱面画出来（Starting 会重新淡入）。
-        self.res.alpha = 0.;
+        // 点「继续」时暂停菜单会起一段 3-2-1 倒计时（`pause_rewind`：期间画面全黑、
+        // 不跑判定，但时钟照走）。回溯会自己重新起播，必须把它清掉，否则倒计时按
+        // 旧时钟算，会多黑屏好几秒，而且无敌时间在这段黑屏里就耗完了。
+        self.pause_rewind = None;
+        match pending {
+            // 有落点：直接跳过去开始播放，不再走 Starting/BeforeMusic。
+            // 那两步会重新淡入、并且对音频重复 seek，移动端上能卡好几秒，
+            // 无敌和画面都被白白浪费掉。
+            Some(pending) => {
+                let landing = pending.snapshot.time;
+                self.retry_from = None;
+                tm.seek_to(landing + offset);
+                self.music.seek_to(landing + offset)?;
+                // 断点续练：判定只能向前跳，这里正好是从头快进到落点。
+                self.judge.advance_to(&mut self.chart, landing);
+                self.judge.restore_rewind(&pending.snapshot);
+                // 此刻已经开始播放，无敌从现在起算。
+                self.judge.set_rewind_shield(landing + pending.shield);
+                if self.mode == GameMode::Exercise {
+                    self.practice_partial = landing > self.exercise_range.start + 1e-6;
+                }
+                self.pass_rate.start_at(landing);
+                self.state = State::Playing;
+                self.res.alpha = 1.;
+                if !tm.paused() {
+                    self.music.play()?;
+                }
+            }
+            None => {
+                self.rewind_pending = None;
+                self.res.alpha = 0.;
+            }
+        }
         Ok(())
     }
 
