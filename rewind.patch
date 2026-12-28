@@ -209,7 +209,7 @@ index 764428b..dc4bcfe 100644
                  }
                  "offset" => {
 diff --git a/prpr/locales/en-US/game.ftl b/prpr/locales/en-US/game.ftl
-index c53c842..79fcd97 100644
+index c53c842..fc3cc8d 100644
 --- a/prpr/locales/en-US/game.ftl
 +++ b/prpr/locales/en-US/game.ftl
 @@ -9,6 +9,11 @@ analysis-computing = Analyzing...
@@ -218,14 +218,14 @@ index c53c842..79fcd97 100644
  game-over = Game Over
 +rewind-shield = INVINCIBLE { $sec }s
 +rewind-title = REWIND { $sec }s
-+rewind-mistake-card = { $grade } · note { $time }
++rewind-mistake-grade = { $grade }!
 +rewind-paused-rewind = Resume to rewind
 +rewind-paused-continue = Resume to continue
  
  ex-time-out-of-range = Make sure time is within bounds.
  ex-invalid-format = Invalid format.
 diff --git a/prpr/locales/zh-CN/game.ftl b/prpr/locales/zh-CN/game.ftl
-index a9a3466..04f55f9 100644
+index a9a3466..93e9edb 100644
 --- a/prpr/locales/zh-CN/game.ftl
 +++ b/prpr/locales/zh-CN/game.ftl
 @@ -9,6 +9,11 @@ analysis-computing = 分析中...
@@ -234,7 +234,7 @@ index a9a3466..04f55f9 100644
  game-over = 游戏失败
 +rewind-shield = 无敌 { $sec }s
 +rewind-title = 回溯 { $sec } 秒
-+rewind-mistake-card = 失误 { $grade } · 音符 { $time }
++rewind-mistake-grade = 失误 { $grade }
 +rewind-paused-rewind = 点「继续」后回溯
 +rewind-paused-continue = 点「继续」接着打
  
@@ -489,7 +489,7 @@ index 2f1782f..47fff2c 100644
  
      #[inline]
 diff --git a/prpr/src/scene/game.rs b/prpr/src/scene/game.rs
-index 813496c..3b357c0 100644
+index 813496c..685d57e 100644
 --- a/prpr/src/scene/game.rs
 +++ b/prpr/src/scene/game.rs
 @@ -47,7 +47,7 @@ use crate::{
@@ -555,8 +555,8 @@ index 813496c..3b357c0 100644
 +    mistake_pause: Option<bool>,
 +    /// 触发暂停的那次失误判定档，用于局内提示。
 +    mistake_grade: Option<Judgement>,
-+    /// 出错音符的时刻（判定时间轴），用于提示是哪一个音符。
-+    mistake_time: f64,
++    /// 出错音符的（判定线, 音符下标），用于在画面上标出位置。
++    mistake_note: Option<(u32, u32)>,
 +    /// 触发暂停的真实时刻，用于抖动动画。
 +    mistake_at: f64,
      /// Set when the bounded audio command queue rejected a rate change; retried
@@ -572,7 +572,7 @@ index 813496c..3b357c0 100644
 +        $self.rewind_pending = None;
 +        $self.mistake_pause = None;
 +        $self.mistake_grade = None;
-+        $self.mistake_time = 0.;
++        $self.mistake_note = None;
 +        $self.rewind_notice = None;
          // Notify the recorder immediately, including retries triggered while
          // rendering the pause menu. No previous attempt survives this reset.
@@ -587,7 +587,7 @@ index 813496c..3b357c0 100644
 +            rewind_notice: None,
 +            mistake_pause: None,
 +            mistake_grade: None,
-+            mistake_time: 0.,
++            mistake_note: None,
 +            mistake_at: 0.,
              pending_music_rate: None,
              practice_loops: 0,
@@ -600,7 +600,7 @@ index 813496c..3b357c0 100644
                          self.practice_loops = 0;
                          self.last_practice_accuracy = None;
                          if self.mode == GameMode::Exercise {
-@@ -1619,6 +1669,78 @@ impl GameScene {
+@@ -1619,6 +1669,83 @@ impl GameScene {
                  ui.text(t.to_string()).anchor(0.5, 0.5).size(1.).color(c).draw();
              }
          }
@@ -633,8 +633,7 @@ index 813496c..3b357c0 100644
 +                _ => {}
 +            }
 +        }
-+        // 失误提醒：标出是哪一个音符出错（判定档 + 音符时刻 + 迷你时间轴）。
-+        // 暂停模式在暂停期间一直显示，直接回溯模式只显示两秒。
++        // 失误提醒：在判定线上把出错的音符框出来（Miss 的音符已经消失，也能指出来）。
 +        if let Some(grade) = self.mistake_grade {
 +            let h = 1. / self.res.aspect_ratio;
 +            let paused = tm.paused() && self.mistake_pause.is_some();
@@ -644,23 +643,29 @@ index 813496c..3b357c0 100644
 +                    .find(|(index, _)| *index == grade as usize)
 +                    .map_or("MISS", |(_, name)| *name);
 +                let red = Color::new(1., 0.42, 0.42, 0.95);
++                if let Some((line, id)) = self.mistake_note {
++                    if let Some(note) = self.chart.lines.get(line as usize).and_then(|line| line.notes.get(id as usize)) {
++                        let tr = self.chart.lines[line as usize].now_transform(&self.res, &self.chart.lines);
++                        let x = (note.x - 0.5) * 2.;
++                        let pulse = 1. + 0.12 * (tm.real_time() as f32 * 6.).sin();
++                        ui.with(tr, |ui| {
++                            let (w, t) = (0.17 * pulse, 0.035);
++                            let y = -0.12 * pulse;
++                            ui.fill_rect(Rect::new(x - w, y - 0.12 * pulse, w * 2., 0.24 * pulse), Color { a: 0.25, ..red });
++                            ui.fill_rect(Rect::new(x - w, y - 0.12 * pulse, w * 2., t), red);
++                            ui.fill_rect(Rect::new(x - w, y + 0.12 * pulse - t, w * 2., t), red);
++                            ui.fill_rect(Rect::new(x - w, y - 0.12 * pulse, t, 0.24 * pulse), red);
++                            ui.fill_rect(Rect::new(x + w - t, y - 0.12 * pulse, t, 0.24 * pulse), red);
++                        });
++                    }
++                }
 +                let y = h - 0.78;
-+                ui.text(tl!(
-+                    "rewind-mistake-card",
-+                    "grade" => name,
-+                    "time" => format!("{:.2}s", self.mistake_time)
-+                ))
-+                .pos(0., y)
-+                .anchor(0.5, 0.)
-+                .size(0.46)
-+                .color(red)
-+                .draw();
-+                // 迷你时间轴：以当前时刻为中心、前后各两秒，红点就是出错的那个音符。
-+                let (w, span) = (1.1, 2.);
-+                ui.fill_rect(Rect::new(-w / 2., y + 0.34, w, 0.008), Color { a: 0.3, ..WHITE });
-+                let map = |t: f64| (((t - self.res.time) / span).clamp(-1., 1.) as f32) * (w / 2.);
-+                ui.fill_rect(Rect::new(map(self.mistake_time) - 0.016, y + 0.29, 0.032, 0.075), red);
-+                ui.fill_rect(Rect::new(-0.002, y + 0.30, 0.004, 0.055), Color { a: 0.9, ..WHITE });
++                ui.text(tl!("rewind-mistake-grade", "grade" => name))
++                    .pos(0., y)
++                    .anchor(0.5, 0.)
++                    .size(0.46)
++                    .color(red)
++                    .draw();
 +                if paused {
 +                    let hint = if self.mistake_pause == Some(true) {
 +                        tl!("rewind-paused-rewind")
@@ -668,7 +673,7 @@ index 813496c..3b357c0 100644
 +                        tl!("rewind-paused-continue")
 +                    };
 +                    ui.text(hint.as_ref())
-+                        .pos(0., y + 0.46)
++                        .pos(0., y + 0.20)
 +                        .anchor(0.5, 0.)
 +                        .size(0.38)
 +                        .color(Color { a: 0.85, ..WHITE })
@@ -679,7 +684,7 @@ index 813496c..3b357c0 100644
          let touch_size = self.res.config.touch_point_size;
          let touch_alpha = self.res.config.touch_point_alpha;
          if self.res.config.touch_debug {
-@@ -1671,6 +1793,197 @@ impl GameScene {
+@@ -1671,6 +1798,191 @@ impl GameScene {
          Ok(())
      }
  
@@ -754,7 +759,7 @@ index 813496c..3b357c0 100644
 +    fn record_mistake(&mut self, before: [u32; 8], after: [u32; 8], at: f64) {
 +        let grade = new_mistake(before, after);
 +        self.mistake_grade = Some(grade);
-+        self.mistake_time = self
++        self.mistake_note = self
 +            .judge
 +            .judgements
 +            .borrow()
@@ -763,14 +768,8 @@ index 813496c..3b357c0 100644
 +            .take(32)
 +            .find_map(|&(_, line, note, judgement, _, head)| {
 +                let found = judgement.ok().or(head)?;
-+                (found == grade).then(|| {
-+                    self.chart.lines[line as usize]
-+                        .notes
-+                        .get(note as usize)
-+                        .map_or(0., |note| note.time)
-+                })
-+            })
-+            .unwrap_or(self.res.time);
++                (found == grade).then_some((line, note))
++            });
 +        self.mistake_at = at;
 +    }
 +
@@ -877,7 +876,7 @@ index 813496c..3b357c0 100644
      pub fn offset(&self) -> f32 {
          self.chart.offset + self.res.config.offset + self.info_offset
      }
-@@ -2036,7 +2349,14 @@ impl Scene for GameScene {
+@@ -2036,7 +2348,14 @@ impl Scene for GameScene {
                          self.pass_rate.start_at(start);
                          // 断点续练：判定只能向前跳，这里正好是从头快进到目标时刻。
                          self.music.seek_to(start)?;
@@ -893,7 +892,7 @@ index 813496c..3b357c0 100644
                      }
                      self.last_update_time = tm.real_time();
                      if self.first_in && self.mode == GameMode::Exercise {
-@@ -2130,7 +2450,10 @@ impl Scene for GameScene {
+@@ -2130,7 +2449,10 @@ impl Scene for GameScene {
                          hist: result.hist.to_vec(),
                          std: result.std,
                      };
@@ -905,7 +904,7 @@ index 813496c..3b357c0 100644
                          None
                      } else {
                          Some(history_record.clone())
-@@ -2187,6 +2510,7 @@ impl Scene for GameScene {
+@@ -2187,6 +2509,7 @@ impl Scene for GameScene {
          let music_time = time;
          let time = (time - offset as f64).max(0.);
          self.res.time = time;
@@ -913,7 +912,7 @@ index 813496c..3b357c0 100644
          if !tm.paused() && self.pause_rewind.is_none() && self.mode != GameMode::View {
              let from = self.judge.judgements.borrow().len();
              self.judge.update(&mut self.res, &mut self.chart, &mut self.bad_notes);
-@@ -2206,6 +2530,10 @@ impl Scene for GameScene {
+@@ -2206,6 +2529,10 @@ impl Scene for GameScene {
              // still clear the finger's blocked state.
              self.chart.blocked_touches.clear();
          }
@@ -924,7 +923,7 @@ index 813496c..3b357c0 100644
          if tm.paused() || self.pause_rewind.is_some() {
              self.block_audio.suspend(&mut self.music);
          } else {
-@@ -2243,10 +2571,12 @@ impl Scene for GameScene {
+@@ -2243,10 +2570,12 @@ impl Scene for GameScene {
          }
          let failed = match self.state {
              State::Playing => {
