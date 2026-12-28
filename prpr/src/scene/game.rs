@@ -1711,7 +1711,7 @@ impl GameScene {
                 if let Some((line, id)) = self.mistake_note {
                     if let Some(note) = self.chart.lines.get(line as usize).and_then(|line| line.notes.get(id as usize)) {
                         let tr = self.chart.lines[line as usize].now_transform(&self.res, &self.chart.lines);
-                        let x = (note.x - 0.5) * 2.;
+                        let x = note.object.translation.0.now();
                         let pulse = 1. + 0.12 * (tm.real_time() as f32 * 6.).sin();
                         ui.with(tr, |ui| {
                             let (w, t) = (0.17 * pulse, 0.035);

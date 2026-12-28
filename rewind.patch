@@ -323,9 +323,18 @@ index bc54bad..7d6917a 100644
      pub fn non_official_items(&self, run_mods: Mods) -> Vec<&'static str> {
          let mods = self.mods | run_mods;
 diff --git a/prpr/src/judge.rs b/prpr/src/judge.rs
-index 2f1782f..47fff2c 100644
+index 2f1782f..183c439 100644
 --- a/prpr/src/judge.rs
 +++ b/prpr/src/judge.rs
+@@ -194,7 +194,7 @@ impl JudgeStatus {
+ }
+ 
+ #[repr(u8)]
+-#[derive(Debug, Copy, Clone, Serialize)]
++#[derive(Debug, Copy, Clone, PartialEq, Serialize)]
+ pub enum Judgement {
+     Perfect,
+     Good,
 @@ -422,6 +422,8 @@ pub(crate) struct JudgeInner {
      /// 判定时间误差分布（-HIST_MAX_MS .. +HIST_MAX_MS，共 HIST_BUCKETS 个桶）。
      hist: [u32; HIST_BUCKETS],
@@ -489,7 +498,7 @@ index 2f1782f..47fff2c 100644
  
      #[inline]
 diff --git a/prpr/src/scene/game.rs b/prpr/src/scene/game.rs
-index 813496c..685d57e 100644
+index 813496c..8585973 100644
 --- a/prpr/src/scene/game.rs
 +++ b/prpr/src/scene/game.rs
 @@ -47,7 +47,7 @@ use crate::{
@@ -646,7 +655,7 @@ index 813496c..685d57e 100644
 +                if let Some((line, id)) = self.mistake_note {
 +                    if let Some(note) = self.chart.lines.get(line as usize).and_then(|line| line.notes.get(id as usize)) {
 +                        let tr = self.chart.lines[line as usize].now_transform(&self.res, &self.chart.lines);
-+                        let x = (note.x - 0.5) * 2.;
++                        let x = note.object.translation.0.now();
 +                        let pulse = 1. + 0.12 * (tm.real_time() as f32 * 6.).sin();
 +                        ui.with(tr, |ui| {
 +                            let (w, t) = (0.17 * pulse, 0.035);
