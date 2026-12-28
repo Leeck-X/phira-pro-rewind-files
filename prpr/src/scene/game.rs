@@ -648,6 +648,8 @@ pub struct GameScene {
     rewind_notice: Option<f64>,
     /// 回溯落地的无敌时长，等真正开始播放时才启用（不占用淡入/等待时间）。
     shield_pending: Option<f64>,
+    /// 本帧更新判定前 `judge.judgements` 的长度，用来只看本帧新增的判定。
+    rewind_mark: usize,
     /// 失误暂停状态：`Some(true)` 表示点继续后回溯，`Some(false)` 只是暂停。
     mistake_pause: Option<bool>,
     /// Set when the bounded audio command queue rejected a rate change; retried
@@ -761,6 +763,7 @@ macro_rules! reset {
         $self.mistake_pause = None;
         $self.rewind_notice = None;
         $self.shield_pending = None;
+        $self.rewind_mark = 0;
         // Notify the recorder immediately, including retries triggered while
         // rendering the pause menu. No previous attempt survives this reset.
         $self.judge.set_recording_active(false);
@@ -1109,6 +1112,7 @@ impl GameScene {
             rewind_used: 0,
             rewind_notice: None,
             shield_pending: None,
+            rewind_mark: 0,
             mistake_pause: None,
             pending_music_rate: None,
             practice_loops: 0,
@@ -1800,7 +1804,7 @@ impl GameScene {
                 grade != Judgement::Perfect as usize && grade != Judgement::PerfectPlus as usize && after[grade] > before[grade]
             }),
         };
-        if !triggered {
+        if !triggered || !self.rewind_mistake_due() {
             return Ok(false);
         }
         match self.res.config.rewind_after() {
@@ -1816,6 +1820,33 @@ impl GameScene {
                 Ok(true)
             }
         }
+    }
+
+    /// 本帧新增的判定里，是否真有「到点该打却没打中」的音符。
+    ///
+    /// Drag/Flick 只能 Perfect/Miss，且手指靠近就自动判定，不能当作失误依据；
+    /// 提前乱点出来的 Bad 也不算——那时那个音符还没到该打的时候。
+    fn rewind_mistake_due(&self) -> bool {
+        let good = self.res.windows.good;
+        let judgements = self.judge.judgements.borrow();
+        let Some(new) = judgements.get(self.rewind_mark..) else {
+            return false;
+        };
+        new.iter().any(|&(t, line, id, judgement, _, head)| {
+            let Some(grade) = judgement.ok().or(head) else {
+                return false;
+            };
+            if matches!(grade, Judgement::Perfect | Judgement::PerfectPlus) {
+                return false;
+            }
+            let Some(note) = self.chart.lines.get(line as usize).and_then(|line| line.notes.get(id as usize)) else {
+                return false;
+            };
+            if matches!(note.kind, NoteKind::Drag | NoteKind::Flick) {
+                return false;
+            }
+            !(matches!(grade, Judgement::Bad) && t + 1e-6 < note.time - good)
+        })
     }
 
     /// 回溯落点是否安全：不能落在 Hold 体内（否则那个 Hold 会被整段跳过），
@@ -2481,6 +2512,7 @@ impl Scene for GameScene {
         let rewind_before = self.judge.counts();
         if !tm.paused() && self.pause_rewind.is_none() && self.mode != GameMode::View {
             let from = self.judge.judgements.borrow().len();
+            self.rewind_mark = from;
             self.judge.update(&mut self.res, &mut self.chart, &mut self.bad_notes);
             if self.pass_rate.recording() && self.failure.is_none() && matches!(self.state, State::BeforeMusic | State::Playing | State::Ending) {
                 self.pass_rate.advance(music_time.min(self.res.track_length));

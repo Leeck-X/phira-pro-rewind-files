@@ -496,7 +496,7 @@ index 2f1782f..183c439 100644
  
      #[inline]
 diff --git a/prpr/src/scene/game.rs b/prpr/src/scene/game.rs
-index 813496c..5012d50 100644
+index 813496c..a6c0509 100644
 --- a/prpr/src/scene/game.rs
 +++ b/prpr/src/scene/game.rs
 @@ -47,7 +47,7 @@ use crate::{
@@ -530,7 +530,7 @@ index 813496c..5012d50 100644
  pub struct GameScene {
      pass_rate: pass_rate::Session,
      pass_rate_editor: Option<pass_rate::Editor>,
-@@ -630,6 +638,18 @@ pub struct GameScene {
+@@ -630,6 +638,20 @@ pub struct GameScene {
      auto_retry_count: u32,
      /// 断点续练的起始时刻；由 Starting -> BeforeMusic 的转场消费。
      retry_from: Option<f64>,
@@ -544,12 +544,14 @@ index 813496c..5012d50 100644
 +    rewind_notice: Option<f64>,
 +    /// 回溯落地的无敌时长，等真正开始播放时才启用（不占用淡入/等待时间）。
 +    shield_pending: Option<f64>,
++    /// 本帧更新判定前 `judge.judgements` 的长度，用来只看本帧新增的判定。
++    rewind_mark: usize,
 +    /// 失误暂停状态：`Some(true)` 表示点继续后回溯，`Some(false)` 只是暂停。
 +    mistake_pause: Option<bool>,
      /// Set when the bounded audio command queue rejected a rate change; retried
      /// each frame until the channel accepts it.
      pending_music_rate: Option<f64>,
-@@ -734,6 +754,13 @@ macro_rules! reset {
+@@ -734,6 +756,14 @@ macro_rules! reset {
          $self.fps_total_time = 0.0;
          $self.fps_last_frame_time = $tm.real_time();
          $self.failure = None;
@@ -560,10 +562,11 @@ index 813496c..5012d50 100644
 +        $self.mistake_pause = None;
 +        $self.rewind_notice = None;
 +        $self.shield_pending = None;
++        $self.rewind_mark = 0;
          // Notify the recorder immediately, including retries triggered while
          // rendering the pause menu. No previous attempt survives this reset.
          $self.judge.set_recording_active(false);
-@@ -1077,6 +1104,12 @@ impl GameScene {
+@@ -1077,6 +1107,13 @@ impl GameScene {
              failure: None,
              auto_retry_count: 0,
              retry_from: None,
@@ -572,11 +575,12 @@ index 813496c..5012d50 100644
 +            rewind_used: 0,
 +            rewind_notice: None,
 +            shield_pending: None,
++            rewind_mark: 0,
 +            mistake_pause: None,
              pending_music_rate: None,
              practice_loops: 0,
  
-@@ -1525,6 +1558,7 @@ impl GameScene {
+@@ -1525,6 +1562,7 @@ impl GameScene {
                      }
                      Some(0) => {
                          self.auto_retry_count = 0;
@@ -584,7 +588,7 @@ index 813496c..5012d50 100644
                          self.practice_loops = 0;
                          self.last_practice_accuracy = None;
                          if self.mode == GameMode::Exercise {
-@@ -1619,6 +1653,50 @@ impl GameScene {
+@@ -1619,6 +1657,50 @@ impl GameScene {
                  ui.text(t.to_string()).anchor(0.5, 0.5).size(1.).color(c).draw();
              }
          }
@@ -635,7 +639,7 @@ index 813496c..5012d50 100644
          let touch_size = self.res.config.touch_point_size;
          let touch_alpha = self.res.config.touch_point_alpha;
          if self.res.config.touch_debug {
-@@ -1671,6 +1749,205 @@ impl GameScene {
+@@ -1671,6 +1753,232 @@ impl GameScene {
          Ok(())
      }
  
@@ -690,7 +694,7 @@ index 813496c..5012d50 100644
 +                grade != Judgement::Perfect as usize && grade != Judgement::PerfectPlus as usize && after[grade] > before[grade]
 +            }),
 +        };
-+        if !triggered {
++        if !triggered || !self.rewind_mistake_due() {
 +            return Ok(false);
 +        }
 +        match self.res.config.rewind_after() {
@@ -706,6 +710,33 @@ index 813496c..5012d50 100644
 +                Ok(true)
 +            }
 +        }
++    }
++
++    /// 本帧新增的判定里，是否真有「到点该打却没打中」的音符。
++    ///
++    /// Drag/Flick 只能 Perfect/Miss，且手指靠近就自动判定，不能当作失误依据；
++    /// 提前乱点出来的 Bad 也不算——那时那个音符还没到该打的时候。
++    fn rewind_mistake_due(&self) -> bool {
++        let good = self.res.windows.good;
++        let judgements = self.judge.judgements.borrow();
++        let Some(new) = judgements.get(self.rewind_mark..) else {
++            return false;
++        };
++        new.iter().any(|&(t, line, id, judgement, _, head)| {
++            let Some(grade) = judgement.ok().or(head) else {
++                return false;
++            };
++            if matches!(grade, Judgement::Perfect | Judgement::PerfectPlus) {
++                return false;
++            }
++            let Some(note) = self.chart.lines.get(line as usize).and_then(|line| line.notes.get(id as usize)) else {
++                return false;
++            };
++            if matches!(note.kind, NoteKind::Drag | NoteKind::Flick) {
++                return false;
++            }
++            !(matches!(grade, Judgement::Bad) && t + 1e-6 < note.time - good)
++        })
 +    }
 +
 +    /// 回溯落点是否安全：不能落在 Hold 体内（否则那个 Hold 会被整段跳过），
@@ -841,7 +872,7 @@ index 813496c..5012d50 100644
      pub fn offset(&self) -> f32 {
          self.chart.offset + self.res.config.offset + self.info_offset
      }
-@@ -2012,7 +2289,7 @@ impl Scene for GameScene {
+@@ -2012,7 +2320,7 @@ impl Scene for GameScene {
          let capture_replay = !tm.paused() && self.pause_rewind.is_none() && matches!(self.state, State::BeforeMusic | State::Playing);
          let time = match self.state {
              State::Starting => {
@@ -850,7 +881,7 @@ index 813496c..5012d50 100644
                      self.res.alpha = 1.;
                      self.state = State::BeforeMusic;
                      tm.reset();
-@@ -2036,7 +2313,15 @@ impl Scene for GameScene {
+@@ -2036,7 +2344,15 @@ impl Scene for GameScene {
                          self.pass_rate.start_at(start);
                          // 断点续练：判定只能向前跳，这里正好是从头快进到目标时刻。
                          self.music.seek_to(start)?;
@@ -867,7 +898,7 @@ index 813496c..5012d50 100644
                      }
                      self.last_update_time = tm.real_time();
                      if self.first_in && self.mode == GameMode::Exercise {
-@@ -2071,6 +2356,9 @@ impl Scene for GameScene {
+@@ -2071,6 +2387,9 @@ impl Scene for GameScene {
                      if !tm.paused() {
                          self.music.play()?;
                      }
@@ -877,7 +908,7 @@ index 813496c..5012d50 100644
                      self.state = State::Playing;
                  }
                  time
-@@ -2130,7 +2418,10 @@ impl Scene for GameScene {
+@@ -2130,7 +2449,10 @@ impl Scene for GameScene {
                          hist: result.hist.to_vec(),
                          std: result.std,
                      };
@@ -889,15 +920,18 @@ index 813496c..5012d50 100644
                          None
                      } else {
                          Some(history_record.clone())
-@@ -2187,6 +2478,7 @@ impl Scene for GameScene {
+@@ -2187,8 +2509,10 @@ impl Scene for GameScene {
          let music_time = time;
          let time = (time - offset as f64).max(0.);
          self.res.time = time;
 +        let rewind_before = self.judge.counts();
          if !tm.paused() && self.pause_rewind.is_none() && self.mode != GameMode::View {
              let from = self.judge.judgements.borrow().len();
++            self.rewind_mark = from;
              self.judge.update(&mut self.res, &mut self.chart, &mut self.bad_notes);
-@@ -2206,6 +2498,10 @@ impl Scene for GameScene {
+             if self.pass_rate.recording() && self.failure.is_none() && matches!(self.state, State::BeforeMusic | State::Playing | State::Ending) {
+                 self.pass_rate.advance(music_time.min(self.res.track_length));
+@@ -2206,6 +2530,10 @@ impl Scene for GameScene {
              // still clear the finger's blocked state.
              self.chart.blocked_touches.clear();
          }
@@ -908,7 +942,7 @@ index 813496c..5012d50 100644
          if tm.paused() || self.pause_rewind.is_some() {
              self.block_audio.suspend(&mut self.music);
          } else {
-@@ -2243,10 +2539,12 @@ impl Scene for GameScene {
+@@ -2243,10 +2571,12 @@ impl Scene for GameScene {
          }
          let failed = match self.state {
              State::Playing => {
