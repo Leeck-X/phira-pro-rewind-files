@@ -1782,6 +1782,11 @@ impl GameScene {
         if !matches!(self.state, State::Playing) || self.failure.is_some() {
             return Ok(false);
         }
+        // 无敌时间内不再触发新的回溯：落地后玩家难免会打出 Good/Bad，
+        // 若每次都回滚就会连环暂停，看起来就像「点哪里都算失误」。
+        if self.judge.rewind_shielded(self.res.time) {
+            return Ok(false);
+        }
         if limit > 0 && self.rewind_used >= limit {
             return Ok(false);
         }
