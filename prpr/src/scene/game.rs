@@ -1938,8 +1938,13 @@ impl GameScene {
             Some(pending) => {
                 let landing = pending.snapshot.time;
                 self.retry_from = None;
-                tm.seek_to(landing + offset);
-                self.music.seek_to(landing + offset)?;
+                // 「暂停后回溯」落地要接着跑原版那段 3-2-1：从落点前 3 秒开数，
+                // 数完正好停在落点上；其余档直接落在落点。
+                // 只 seek 一次——移动端重复 seek 会卡好几秒，无敌全被白白吃掉。
+                let countdown = self.res.config.rewind_after() == 2;
+                let start = if countdown { (landing - 3.).max(0.) } else { landing };
+                tm.seek_to(start + offset);
+                self.music.seek_to(start + offset)?;
                 // 断点续练：判定只能向前跳，这里正好是从头快进到落点。
                 self.judge.advance_to(&mut self.chart, landing);
                 self.judge.restore_rewind(&pending.snapshot);
@@ -1950,18 +1955,15 @@ impl GameScene {
                 }
                 self.pass_rate.start_at(landing);
                 self.state = State::Playing;
+                self.res.time = start;
                 self.res.alpha = 1.;
-                if self.res.config.rewind_after() == 2 {
-                    // 暂停后回溯：落地后再跑一遍原版的 3-2-1（后退 3 秒 + 黑幕倒计时），
-                    // 数完正好从落点开始。
-                    let countdown = (landing - 3.).max(0.);
-                    self.res.time = countdown;
-                    tm.seek_to(countdown + offset);
-                    self.music.seek_to(countdown + offset)?;
+                if !tm.paused() || countdown {
                     self.music.play()?;
-                    self.pause_rewind = Some(tm.now() - 0.2);
-                } else if !tm.paused() {
-                    self.music.play()?;
+                }
+                if countdown {
+                    // 原版倒计时留 0.2 秒容差，在 `landing - 0.2` 结束；
+                    // 用落点直接算，落点不足 3 秒（被夹到 0）时也不会开过头。
+                    self.pause_rewind = Some(landing + offset - 3.2);
                 }
             }
             None => {
