@@ -450,7 +450,7 @@ index 2f1782f..47fff2c 100644
  
      #[inline]
 diff --git a/prpr/src/scene/game.rs b/prpr/src/scene/game.rs
-index 813496c..d57fc2d 100644
+index 813496c..b798e19 100644
 --- a/prpr/src/scene/game.rs
 +++ b/prpr/src/scene/game.rs
 @@ -47,7 +47,7 @@ use crate::{
@@ -733,7 +733,21 @@ index 813496c..d57fc2d 100644
                      }
                      self.last_update_time = tm.real_time();
                      if self.first_in && self.mode == GameMode::Exercise {
-@@ -2187,6 +2393,7 @@ impl Scene for GameScene {
+@@ -2130,7 +2336,12 @@ impl Scene for GameScene {
+                         hist: result.hist.to_vec(),
+                         std: result.std,
+                     };
+-                    let record = if !complete_life_run || self.res.config.mods.intersects(Mods::UNRATED) || self.res.config.speed < 1.0 - 1e-3 {
++                    let record = if !complete_life_run
++                        || self.res.config.mods.intersects(Mods::UNRATED)
++                        || self.res.config.speed < 1.0 - 1e-3
++                        // 失误回溯与自动游玩同性质：不上传，也不计入最佳成绩。
++                        || self.res.config.rewind_enabled
++                    {
+                         None
+                     } else {
+                         Some(history_record.clone())
+@@ -2187,6 +2398,7 @@ impl Scene for GameScene {
          let music_time = time;
          let time = (time - offset as f64).max(0.);
          self.res.time = time;
@@ -741,7 +755,7 @@ index 813496c..d57fc2d 100644
          if !tm.paused() && self.pause_rewind.is_none() && self.mode != GameMode::View {
              let from = self.judge.judgements.borrow().len();
              self.judge.update(&mut self.res, &mut self.chart, &mut self.bad_notes);
-@@ -2206,6 +2413,10 @@ impl Scene for GameScene {
+@@ -2206,6 +2418,10 @@ impl Scene for GameScene {
              // still clear the finger's blocked state.
              self.chart.blocked_touches.clear();
          }
@@ -752,7 +766,7 @@ index 813496c..d57fc2d 100644
          if tm.paused() || self.pause_rewind.is_some() {
              self.block_audio.suspend(&mut self.music);
          } else {
-@@ -2243,10 +2454,12 @@ impl Scene for GameScene {
+@@ -2243,10 +2459,12 @@ impl Scene for GameScene {
          }
          let failed = match self.state {
              State::Playing => {

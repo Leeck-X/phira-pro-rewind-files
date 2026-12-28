@@ -2336,7 +2336,12 @@ impl Scene for GameScene {
                         hist: result.hist.to_vec(),
                         std: result.std,
                     };
-                    let record = if !complete_life_run || self.res.config.mods.intersects(Mods::UNRATED) || self.res.config.speed < 1.0 - 1e-3 {
+                    let record = if !complete_life_run
+                        || self.res.config.mods.intersects(Mods::UNRATED)
+                        || self.res.config.speed < 1.0 - 1e-3
+                        // 失误回溯与自动游玩同性质：不上传，也不计入最佳成绩。
+                        || self.res.config.rewind_enabled
+                    {
                         None
                     } else {
                         Some(history_record.clone())
