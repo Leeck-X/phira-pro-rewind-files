@@ -11,7 +11,6 @@ speed = Speed Multiplier
 game-over = Game Over
 rewind-shield = INVINCIBLE { $sec }s
 rewind-title = REWIND { $sec }s
-rewind-mistake-grade = { $grade }!
 rewind-paused-rewind = Resume to rewind
 rewind-paused-continue = Resume to continue
 

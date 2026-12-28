@@ -483,15 +483,6 @@ mod debug_overlay_tests {
 /// 开启 AUTOPLAY 时**硬编码**为 `AUTOPLAY`：绝不允许被配置改写成 `combo` / `C0MB0`
 /// 这类形似「手动游玩」的变体 —— 否则可以用自动演奏录出看起来像手元 / 屏元的视频。
 /// 其余情况用配置里的自定义文字，留空则回退到 `COMBO`。
-/// 本帧新增的失误里最严重的一档，只用于失误暂停时的提示文字。
-fn new_mistake(before: [u32; 8], after: [u32; 8]) -> Judgement {
-    use Judgement::*;
-    [Miss, Bad, Meh, Ok, Good, Great]
-        .into_iter()
-        .find(|grade| after[*grade as usize] > before[*grade as usize])
-        .unwrap_or(Miss)
-}
-
 fn combo_label(config: &crate::config::Config) -> &str {
     if config.autoplay() {
         "AUTOPLAY"
@@ -659,14 +650,6 @@ pub struct GameScene {
     shield_pending: Option<f64>,
     /// 失误暂停状态：`Some(true)` 表示点继续后回溯，`Some(false)` 只是暂停。
     mistake_pause: Option<bool>,
-    /// 触发暂停的那次失误判定档，用于局内提示。
-    mistake_grade: Option<Judgement>,
-    /// 上一帧结束时已有的判定条数，用来锁定本帧新增的那一条。
-    rewind_seen: usize,
-    /// 出错音符的（判定线, 音符下标），用于在画面上标出位置。
-    mistake_note: Option<(u32, u32)>,
-    /// 触发暂停的真实时刻，用于抖动动画。
-    mistake_at: f64,
     /// Set when the bounded audio command queue rejected a rate change; retried
     /// each frame until the channel accepts it.
     pending_music_rate: Option<f64>,
@@ -776,9 +759,6 @@ macro_rules! reset {
         $self.rewind_snapshots.clear();
         $self.rewind_pending = None;
         $self.mistake_pause = None;
-        $self.mistake_grade = None;
-        $self.rewind_seen = 0;
-        $self.mistake_note = None;
         $self.rewind_notice = None;
         $self.shield_pending = None;
         // Notify the recorder immediately, including retries triggered while
@@ -1130,10 +1110,6 @@ impl GameScene {
             rewind_notice: None,
             shield_pending: None,
             mistake_pause: None,
-            mistake_grade: None,
-            rewind_seen: 0,
-            mistake_note: None,
-            mistake_at: 0.,
             pending_music_rate: None,
             practice_loops: 0,
 
@@ -1706,57 +1682,20 @@ impl GameScene {
                 _ => {}
             }
         }
-        // 失误提醒：在判定线上把出错的音符框出来（Miss 的音符已经消失，也能指出来）。
-        if let Some(grade) = self.mistake_grade {
+        // 失误暂停时的提示：说明点「继续」是回溯还是接着打。
+        if self.mistake_pause.is_some() && tm.paused() {
             let h = 1. / self.res.aspect_ratio;
-            let paused = tm.paused() && self.mistake_pause.is_some();
-            if paused || tm.real_time() - self.mistake_at < 2. {
-                let name = crate::judge::GRADE_ORDER
-                    .iter()
-                    .find(|(index, _)| *index == grade as usize)
-                    .map_or("MISS", |(_, name)| *name);
-                let red = Color::new(1., 0.42, 0.42, 0.95);
-                if let Some((line, id)) = self.mistake_note {
-                    if let Some(note) = self.chart.lines.get(line as usize).and_then(|line| line.notes.get(id as usize)) {
-                        let line_tr = self.chart.lines[line as usize].now_transform(&self.res, &self.chart.lines);
-                        let flip = if self.res.config.flip_x() { -1. } else { 1. };
-                        let tr = line_tr * Matrix::identity().append_nonuniform_scaling(&Vector::new(flip, 1.));
-                        let x = note.object.translation.0.now();
-                        // 音符自身的纵向偏移（部分谱面会用它把音符挪离判定线）。
-                        let note_y = note.object.translation.1.now();
-                        let pulse = 1. + 0.12 * (tm.real_time() as f32 * 6.).sin();
-                        ui.with(tr, |ui| {
-                            // 只有四条细边框的空心方框，上下对称地圈住判定线上的位置。
-                            let (w, hh, t) = (0.11 * pulse, 0.17 * pulse, 0.012);
-                            let cy = note_y;
-                            ui.fill_rect(Rect::new(x - w, cy + hh - t, w * 2., t), red);
-                            ui.fill_rect(Rect::new(x - w, cy - hh, w * 2., t), red);
-                            ui.fill_rect(Rect::new(x - w, cy - hh, t, hh * 2.), red);
-                            ui.fill_rect(Rect::new(x + w - t, cy - hh, t, hh * 2.), red);
-                        });
-                    }
-                }
-                let y = h - 0.78;
-                ui.text(tl!("rewind-mistake-grade", "grade" => name))
-                    .pos(0., y)
-                    .anchor(0.5, 0.)
-                    .size(0.46)
-                    .color(red)
-                    .draw();
-                if paused {
-                    let hint = if self.mistake_pause == Some(true) {
-                        tl!("rewind-paused-rewind")
-                    } else {
-                        tl!("rewind-paused-continue")
-                    };
-                    ui.text(hint.as_ref())
-                        .pos(0., y + 0.20)
-                        .anchor(0.5, 0.)
-                        .size(0.38)
-                        .color(Color { a: 0.85, ..WHITE })
-                        .draw();
-                }
-            }
+            let hint = if self.mistake_pause == Some(true) {
+                tl!("rewind-paused-rewind")
+            } else {
+                tl!("rewind-paused-continue")
+            };
+            ui.text(hint.as_ref())
+                .pos(0., h - 0.58)
+                .anchor(0.5, 0.)
+                .size(0.38)
+                .color(Color { a: 0.85, ..WHITE })
+                .draw();
         }
         let touch_size = self.res.config.touch_point_size;
         let touch_alpha = self.res.config.touch_point_alpha;
@@ -1817,10 +1756,6 @@ impl GameScene {
     fn update_rewind(&mut self, tm: &mut TimeManager, before: [u32; 8]) -> Result<bool> {
         // 先拷出需要的配置：后面的采样需要 &mut self，不能长期持有 config 借用。
         let trigger = self.res.config.rewind_mode();
-        // 本帧新增判定从这条下标开始：失误时只在这几条里找出错的音符，
-        // 否则同一帧的和弦、或更早的同类判定会把框标到别的音符上。
-        let seen = self.rewind_seen;
-        self.rewind_seen = self.judge.judgements.borrow().len();
         let limit = self.res.config.rewind_limit;
         // 回溯只属于练习模式：普通游玩、观演、段位等一律不提供。
         if trigger == 0 || self.mode != GameMode::Exercise {
@@ -1832,7 +1767,6 @@ impl GameScene {
                 return Ok(false);
             }
             self.mistake_pause = None;
-            self.mistake_grade = None;
             if rewind {
                 self.begin_rewind(tm)?;
                 return Ok(true);
@@ -1866,34 +1800,17 @@ impl GameScene {
         }
         match self.res.config.rewind_after() {
             0 => {
-                self.record_mistake(before, after, tm.real_time(), seen);
                 self.begin_rewind(tm)?;
                 Ok(true)
             }
             mode => {
                 // 先停住画面：保留失误那一刻的谱面，冻结在音符上。
-                self.record_mistake(before, after, tm.real_time(), seen);
                 self.mistake_pause = Some(mode == 2);
                 tm.pause();
                 self.music.pause()?;
                 Ok(true)
             }
         }
-    }
-
-    /// 记下这次失误的判定档与音符时刻，供局内提示使用。
-    fn record_mistake(&mut self, before: [u32; 8], after: [u32; 8], at: f64, from: usize) {
-        let grade = new_mistake(before, after);
-        self.mistake_grade = Some(grade);
-        let found = {
-            let judgements = self.judge.judgements.borrow();
-            judgements.get(from..).unwrap_or(&[]).iter().rev().find_map(|&(_, line, note, judgement, _, head)| {
-                let judged = judgement.ok().or(head)?;
-                (judged == grade).then_some((line, note))
-            })
-        };
-        self.mistake_note = found;
-        self.mistake_at = at;
     }
 
     /// 回溯落点是否安全：不能落在 Hold 体内（否则那个 Hold 会被整段跳过），
@@ -1982,9 +1899,6 @@ impl GameScene {
                 // 断点续练：判定只能向前跳，这里正好是从头快进到落点。
                 self.judge.advance_to(&mut self.chart, landing);
                 self.judge.restore_rewind(&pending.snapshot);
-                // 恢复进来的历史判定不算「本帧新增」，否则落地后紧接着再失误时，
-                // 红框会指到更早的同类判定上。
-                self.rewind_seen = self.judge.judgements.borrow().len();
                 // 此刻已经开始播放，无敌从现在起算。
                 self.judge.set_rewind_shield(landing + pending.shield);
                 if self.mode == GameMode::Exercise {
