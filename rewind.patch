@@ -1,5 +1,5 @@
 diff --git a/phira/locales/en-US/settings.ftl b/phira/locales/en-US/settings.ftl
-index 3e4734d..30cbaae 100644
+index 3e4734d..759222a 100644
 --- a/phira/locales/en-US/settings.ftl
 +++ b/phira/locales/en-US/settings.ftl
 @@ -41,6 +41,12 @@ item-practice-ramp-sub = Raise the speed after each practice loop
@@ -7,7 +7,7 @@ index 3e4734d..30cbaae 100644
  item-practice-step = Step per loop
  item-hp-height = Bar thickness
 +item-rewind = Practice rewind
-+item-rewind-sub = Used by the "Mistake / Perfection" practice modes; jumps back a few seconds
++item-rewind-sub = Used by practice HD / IN; jumps back a few seconds
 +item-rewind-invincible = Invincible time
 +item-rewind-limit = Rewinds per run
 +item-rewind-limit-sub = 0 means unlimited
@@ -16,7 +16,7 @@ index 3e4734d..30cbaae 100644
  item-offline = Offline Mode
  item-offline-sub = Disable all online functionality.
 diff --git a/phira/locales/en-US/song.ftl b/phira/locales/en-US/song.ftl
-index ad8eca4..3020dcf 100644
+index ad8eca4..78fd1c3 100644
 --- a/phira/locales/en-US/song.ftl
 +++ b/phira/locales/en-US/song.ftl
 @@ -19,7 +19,9 @@ play-switch-to-offline = Switch to offline mode?
@@ -24,14 +24,14 @@ index ad8eca4..3020dcf 100644
  delete = Delete
  rate = Rate
 -exercise = Practice
-+exercise = Practice (Normal)
-+exercise-miss = Practice (Mistakes)
-+exercise-perfect = Practice (Perfection)
++exercise = Practice · EZ
++exercise-miss = Practice · HD
++exercise-perfect = Practice · IN
  offset = Adjust Offset
  unlock = View Unlock Video
  edit-cancel = Cancel
 diff --git a/phira/locales/zh-CN/settings.ftl b/phira/locales/zh-CN/settings.ftl
-index 87a9ba8..457316d 100644
+index 87a9ba8..afab2b9 100644
 --- a/phira/locales/zh-CN/settings.ftl
 +++ b/phira/locales/zh-CN/settings.ftl
 @@ -41,6 +41,12 @@ item-practice-ramp-sub = 练习时每完成一圈自动提速
@@ -39,7 +39,7 @@ index 87a9ba8..457316d 100644
  item-practice-step = 每圈增幅
  item-hp-height = 血条厚度
 +item-rewind = 练习回溯
-+item-rewind-sub = 练习模式的「失误 / 精益求精」中生效，回到失误前几秒
++item-rewind-sub = 练习模式 HD / IN 中生效，回到失误前几秒
 +item-rewind-invincible = 无敌时间
 +item-rewind-limit = 每局回溯次数
 +item-rewind-limit-sub = 0 表示不限次数
@@ -48,7 +48,7 @@ index 87a9ba8..457316d 100644
  item-offline = 离线模式
  item-offline-sub = 在离线模式下将不能上传成绩
 diff --git a/phira/locales/zh-CN/song.ftl b/phira/locales/zh-CN/song.ftl
-index 825e61e..2b8fc99 100644
+index 825e61e..56f2d55 100644
 --- a/phira/locales/zh-CN/song.ftl
 +++ b/phira/locales/zh-CN/song.ftl
 @@ -25,7 +25,9 @@ switched-to-offline = 已切换到离线模式
@@ -56,9 +56,9 @@ index 825e61e..2b8fc99 100644
  delete = 删除
  rate = 评分
 -exercise = 练习
-+exercise = 练习模式（普通）
-+exercise-miss = 练习模式（失误）
-+exercise-perfect = 练习模式（精益求精）
++exercise = 练习模式·EZ
++exercise-miss = 练习模式·HD
++exercise-perfect = 练习模式·IN
  offset = 调整延迟
  unlock = 播放解锁动画
  
