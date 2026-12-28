@@ -659,6 +659,8 @@ pub struct GameScene {
     mistake_pause: Option<bool>,
     /// 触发暂停的那次失误判定档，用于局内提示。
     mistake_grade: Option<Judgement>,
+    /// 出错音符的时刻（判定时间轴），用于提示是哪一个音符。
+    mistake_time: f64,
     /// 触发暂停的真实时刻，用于抖动动画。
     mistake_at: f64,
     /// Set when the bounded audio command queue rejected a rate change; retried
@@ -771,6 +773,7 @@ macro_rules! reset {
         $self.rewind_pending = None;
         $self.mistake_pause = None;
         $self.mistake_grade = None;
+        $self.mistake_time = 0.;
         $self.rewind_notice = None;
         // Notify the recorder immediately, including retries triggered while
         // rendering the pause menu. No previous attempt survives this reset.
@@ -1121,6 +1124,7 @@ impl GameScene {
             rewind_notice: None,
             mistake_pause: None,
             mistake_grade: None,
+            mistake_time: 0.,
             mistake_at: 0.,
             pending_music_rate: None,
             practice_loops: 0,
@@ -1694,32 +1698,47 @@ impl GameScene {
                 _ => {}
             }
         }
-        // 失误暂停：抖动提示是哪一档判定出错，画面停在失误那一刻（音符仍可见）。
+        // 失误提醒：标出是哪一个音符出错（判定档 + 音符时刻 + 迷你时间轴）。
+        // 暂停模式在暂停期间一直显示，直接回溯模式只显示两秒。
         if let Some(grade) = self.mistake_grade {
-            if tm.paused() {
-                let shake = ((tm.real_time() - self.mistake_at) * 34.).sin() as f32 * 0.025;
+            let h = 1. / self.res.aspect_ratio;
+            let paused = tm.paused() && self.mistake_pause.is_some();
+            if paused || tm.real_time() - self.mistake_at < 2. {
                 let name = crate::judge::GRADE_ORDER
                     .iter()
                     .find(|(index, _)| *index == grade as usize)
                     .map_or("MISS", |(_, name)| *name);
-                let h = 1. / self.res.aspect_ratio;
-                ui.text(tl!("rewind-paused-title", "grade" => name))
-                    .pos(shake, -h + 0.12)
-                    .anchor(0.5, 0.)
-                    .size(0.9)
-                    .color(Color::new(1., 0.35, 0.35, 0.9))
-                    .draw();
-                let hint = if self.mistake_pause == Some(true) {
-                    tl!("rewind-paused-rewind")
-                } else {
-                    tl!("rewind-paused-continue")
-                };
-                ui.text(hint.as_ref())
-                    .pos(shake, -h + 0.62)
-                    .anchor(0.5, 0.)
-                    .size(0.42)
-                    .color(Color { a: 0.85, ..WHITE })
-                    .draw();
+                let red = Color::new(1., 0.42, 0.42, 0.95);
+                let y = h - 0.78;
+                ui.text(tl!(
+                    "rewind-mistake-card",
+                    "grade" => name,
+                    "time" => format!("{:.2}s", self.mistake_time)
+                ))
+                .pos(0., y)
+                .anchor(0.5, 0.)
+                .size(0.46)
+                .color(red)
+                .draw();
+                // 迷你时间轴：以当前时刻为中心、前后各两秒，红点就是出错的那个音符。
+                let (w, span) = (1.1, 2.);
+                ui.fill_rect(Rect::new(-w / 2., y + 0.34, w, 0.008), Color { a: 0.3, ..WHITE });
+                let map = |t: f64| (((t - self.res.time) / span).clamp(-1., 1.) as f32) * (w / 2.);
+                ui.fill_rect(Rect::new(map(self.mistake_time) - 0.016, y + 0.29, 0.032, 0.075), red);
+                ui.fill_rect(Rect::new(-0.002, y + 0.30, 0.004, 0.055), Color { a: 0.9, ..WHITE });
+                if paused {
+                    let hint = if self.mistake_pause == Some(true) {
+                        tl!("rewind-paused-rewind")
+                    } else {
+                        tl!("rewind-paused-continue")
+                    };
+                    ui.text(hint.as_ref())
+                        .pos(0., y + 0.46)
+                        .anchor(0.5, 0.)
+                        .size(0.38)
+                        .color(Color { a: 0.85, ..WHITE })
+                        .draw();
+                }
             }
         }
         let touch_size = self.res.config.touch_point_size;
@@ -1826,19 +1845,43 @@ impl GameScene {
         }
         match self.res.config.rewind_after() {
             0 => {
+                self.record_mistake(before, after, tm.real_time());
                 self.begin_rewind(tm)?;
                 Ok(true)
             }
             mode => {
                 // 先停住画面：保留失误那一刻的谱面，冻结在音符上。
+                self.record_mistake(before, after, tm.real_time());
                 self.mistake_pause = Some(mode == 2);
-                self.mistake_grade = Some(new_mistake(before, after));
-                self.mistake_at = tm.real_time();
                 tm.pause();
                 self.music.pause()?;
                 Ok(true)
             }
         }
+    }
+
+    /// 记下这次失误的判定档与音符时刻，供局内提示使用。
+    fn record_mistake(&mut self, before: [u32; 8], after: [u32; 8], at: f64) {
+        let grade = new_mistake(before, after);
+        self.mistake_grade = Some(grade);
+        self.mistake_time = self
+            .judge
+            .judgements
+            .borrow()
+            .iter()
+            .rev()
+            .take(32)
+            .find_map(|&(_, line, note, judgement, _, head)| {
+                let found = judgement.ok().or(head)?;
+                (found == grade).then(|| {
+                    self.chart.lines[line as usize]
+                        .notes
+                        .get(note as usize)
+                        .map_or(0., |note| note.time)
+                })
+            })
+            .unwrap_or(self.res.time);
+        self.mistake_at = at;
     }
 
     /// 回溯落点是否安全：不能落在 Hold 体内（否则那个 Hold 会被整段跳过），
