@@ -1731,11 +1731,10 @@ impl GameScene {
     /// 返回 `true` 表示本帧已经整局重置，调用方应当立刻结束更新。
     fn update_rewind(&mut self, tm: &mut TimeManager, before: [u32; 8]) -> Result<bool> {
         // 先拷出需要的配置：后面的采样需要 &mut self，不能长期持有 config 借用。
-        let enabled = self.res.config.rewind_enabled;
         let trigger = self.res.config.rewind_mode();
         let limit = self.res.config.rewind_limit;
-        let hp_mode = self.res.config.hp_mode;
-        if !enabled || self.mode != GameMode::Normal || tm.paused() || self.pause_rewind.is_some() {
+        // 回溯只属于练习模式：普通游玩、观演、段位等一律不提供。
+        if trigger == 0 || self.mode != GameMode::Exercise || tm.paused() || self.pause_rewind.is_some() {
             return Ok(false);
         }
         if matches!(self.state, State::Playing | State::BeforeMusic) {
@@ -1753,8 +1752,6 @@ impl GameScene {
         }
         let after = self.judge.counts();
         let triggered = match trigger {
-            // 0：血条归零。没有血条时这一档没有意义。
-            0 => hp_mode && self.judge.hp() <= 0.,
             1 => {
                 after[Judgement::Bad as usize] > before[Judgement::Bad as usize]
                     || after[Judgement::Miss as usize] > before[Judgement::Miss as usize]
@@ -2339,8 +2336,6 @@ impl Scene for GameScene {
                     let record = if !complete_life_run
                         || self.res.config.mods.intersects(Mods::UNRATED)
                         || self.res.config.speed < 1.0 - 1e-3
-                        // 失误回溯与自动游玩同性质：不上传，也不计入最佳成绩。
-                        || self.res.config.rewind_enabled
                     {
                         None
                     } else {

@@ -68,8 +68,6 @@
     (2, "item-hp-width"),
     (2, "item-hp-height"),
     (2, "item-rewind"),
-    (2, "item-rewind-trigger"),
-    (2, "item-rewind-seconds"),
     (2, "item-rewind-invincible"),
     (2, "item-rewind-limit"),
     (2, "item-combo-text"),
