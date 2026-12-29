@@ -46,7 +46,7 @@ git apply /path/to/phira-pro-rewind-files/rewind.patch
 
 - 回溯瞬时完成：判定、连击、血条整体回滚到指定时刻后直接从落点开始播放，没有淡入/黑屏/倒计时，也没有多余的倒退。
 - 落点自动避开 Hold 体内部与紧邻的音符，并保留落点之前的历史快照，连续失误时能继续往回退。
-- 只有「音符到了它该被打的时刻却没被接住」才算失误：Tap/Hold 的 Bad·Miss、Drag/Flick 的 Miss 都会回溯；提前乱点出来的 Bad（音符还没到点）不算；Drag/Flick 被手指顺带判定成 Perfect 的情况也不会算失误。
+- 只要出现非 Perfect 的判定就算失误并回溯：Tap/Hold 的 Bad·Miss、Drag/Flick 的 Miss、以及提前乱点出来的 Bad 都算；Drag/Flick 被手指顺带判定成 Perfect 的不算。
 - 无敌时间内任何非 Perfect（Bad / Miss / Good / Great / Ok / Meh）一律按 **Perfect** 记录：不扣血、不断连、不影响准确率、不额外播放击打音效。
 - 无敌期内不再触发新的回溯，避免落地后连环回滚；无敌结束后按触发档位继续判定。
 - 局内 HUD：落点后连击数下方显示无敌倒计时；无敌结束后换成「距上次失误」计时，一直走到下一次失误；下方常驻「回溯 剩余/上限」（上限设 0 时显示「不限」）。
