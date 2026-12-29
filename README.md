@@ -25,6 +25,7 @@ git apply /path/to/phira-pro-rewind-files/rewind.patch
 | `prpr/src/config.rs` | 回溯开关、触发档位、时长/无敌/次数配置、取值夹紧 |
 | `prpr/src/judge.rs` | 判定器快照/恢复、无敌期内非完美判定按 Perfect 计 |
 | `prpr/src/scene/game.rs` | 快照采样、失误检测（只认到点没接住的音符）、落点选择、瞬时回溯、无敌倒计时 |
+| `prpr/src/scene/ending.rs` | 结算页：开启回溯时成绩等级图标随机旋转几度 |
 | `prpr/locales/{zh-CN,en-US}/game.ftl` | 局内提示文案 |
 | `phira/src/page/settings.rs` | 设置 → 谱面 里的回溯参数 |
 | `phira/src/page/settings/search_catalog.rs` | 设置搜索条目 |
@@ -51,6 +52,7 @@ git apply /path/to/phira-pro-rewind-files/rewind.patch
 - 只要出现非 Perfect 的判定就算失误并回溯：Tap/Hold 的 Bad·Miss、Drag/Flick 的 Miss、以及提前乱点出来的 Bad 都算；Drag/Flick 被手指顺带判定成 Perfect 的不算。
 - 无敌时间内任何非 Perfect（Bad / Miss / Good / Great / Ok / Meh）一律按 **Perfect** 记录：不扣血、不断连、不影响准确率、不额外播放击打音效。
 - 无敌期内不再触发新的回溯，避免落地后连环回滚；无敌结束后按触发档位继续判定。
+- 结算小特效：开启回溯打出的成绩，等级图标会绕自身中心随机歪 8°–16°，一眼能认出这是开回溯打出来的局。
 - 局内 HUD：落点后连击数下方显示无敌倒计时；无敌结束后换成「距上次失误」计时，一直走到下一次失误；下方常驻「回溯 剩余/上限」（上限设 0 时显示「不限」）。
 
 ## 注意
