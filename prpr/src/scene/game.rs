@@ -650,8 +650,6 @@ pub struct GameScene {
     shield_pending: Option<f64>,
     /// 本帧更新判定前 `judge.judgements` 的长度，用来只看本帧新增的判定。
     rewind_mark: usize,
-    /// 失误暂停状态：`Some(true)` 表示点继续后回溯，`Some(false)` 只是暂停。
-    mistake_pause: Option<bool>,
     /// Set when the bounded audio command queue rejected a rate change; retried
     /// each frame until the channel accepts it.
     pending_music_rate: Option<f64>,
@@ -760,7 +758,6 @@ macro_rules! reset {
         // 由 `begin_rewind` 在重置之后重新放回 `rewind_pending`。
         $self.rewind_snapshots.clear();
         $self.rewind_pending = None;
-        $self.mistake_pause = None;
         $self.rewind_notice = None;
         $self.shield_pending = None;
         $self.rewind_mark = 0;
@@ -1113,7 +1110,6 @@ impl GameScene {
             rewind_notice: None,
             shield_pending: None,
             rewind_mark: 0,
-            mistake_pause: None,
             pending_music_rate: None,
             practice_loops: 0,
 
@@ -1580,12 +1576,6 @@ impl GameScene {
                         #[cfg(target_env = "ohos")]
                         miniquad::native::set_interceptor_state(true);
                     }
-                    Some(1) if self.mistake_pause == Some(true) => {
-                        // 暂停后回溯：放时钟走一帧，下一帧由 `begin_rewind` 立即回溯；
-                        // 回溯落地后自己再起原版那段 3-2-1。
-                        tm.speed = res.config.speed as _;
-                        tm.resume();
-                    }
                     Some(1) => {
                         if self.mode == GameMode::Exercise && (tm.now() > self.exercise_range.end || tm.now() < self.exercise_range.start) {
                             tm.seek_to(self.exercise_range.start);
@@ -1692,21 +1682,6 @@ impl GameScene {
                 _ => {}
             }
         }
-        // 失误暂停时的提示：说明点「继续」是回溯还是接着打。
-        if self.mistake_pause.is_some() && tm.paused() {
-            let h = 1. / self.res.aspect_ratio;
-            let hint = if self.mistake_pause == Some(true) {
-                tl!("rewind-paused-rewind")
-            } else {
-                tl!("rewind-paused-continue")
-            };
-            ui.text(hint.as_ref())
-                .pos(0., h - 0.58)
-                .anchor(0.5, 0.)
-                .size(0.38)
-                .color(Color { a: 0.85, ..WHITE })
-                .draw();
-        }
         let touch_size = self.res.config.touch_point_size;
         let touch_alpha = self.res.config.touch_point_alpha;
         if self.res.config.touch_debug {
@@ -1765,25 +1740,11 @@ impl GameScene {
     /// 返回 `true` 表示本帧已经整局重置，调用方应当立刻结束更新。
     fn update_rewind(&mut self, tm: &mut TimeManager, before: [u32; 8]) -> Result<bool> {
         // 先拷出需要的配置：后面的采样需要 &mut self，不能长期持有 config 借用。
+        let enabled = self.res.config.rewind_enabled;
         let trigger = self.res.config.rewind_mode();
         let limit = self.res.config.rewind_limit;
-        // 回溯只属于练习模式：普通游玩、观演、段位等一律不提供。
-        if trigger == 0 || self.mode != GameMode::Exercise {
-            return Ok(false);
-        }
-        // 上一次失误挂起的暂停：玩家点「继续」之后才决定要不要回溯。
-        if let Some(rewind) = self.mistake_pause {
-            if tm.paused() {
-                return Ok(false);
-            }
-            self.mistake_pause = None;
-            if rewind {
-                self.begin_rewind(tm)?;
-                return Ok(true);
-            }
-            return Ok(false);
-        }
-        if tm.paused() || self.pause_rewind.is_some() {
+        let hp_mode = self.res.config.hp_mode;
+        if !enabled || self.mode != GameMode::Normal || tm.paused() || self.pause_rewind.is_some() {
             return Ok(false);
         }
         if matches!(self.state, State::Playing | State::BeforeMusic) {
@@ -1792,8 +1753,7 @@ impl GameScene {
         if !matches!(self.state, State::Playing) || self.failure.is_some() {
             return Ok(false);
         }
-        // 无敌时间内不再触发新的回溯：落地后玩家难免会打出 Good/Bad，
-        // 若每次都回滚就会连环暂停，看起来就像「点哪里都算失误」。
+        // 无敌时间内不再回溯，否则同一次失误会被反复回滚。
         if self.judge.rewind_shielded(self.res.time) {
             return Ok(false);
         }
@@ -1802,6 +1762,8 @@ impl GameScene {
         }
         let after = self.judge.counts();
         let triggered = match trigger {
+            // 0：血条归零。没有血条时这一档没有意义。
+            0 => hp_mode && self.judge.hp() <= 0.,
             1 => {
                 after[Judgement::Bad as usize] > before[Judgement::Bad as usize]
                     || after[Judgement::Miss as usize] > before[Judgement::Miss as usize]
@@ -1810,22 +1772,12 @@ impl GameScene {
                 grade != Judgement::Perfect as usize && grade != Judgement::PerfectPlus as usize && after[grade] > before[grade]
             }),
         };
-        if !triggered || !self.rewind_mistake_due() {
+        // 血条档（0）看的是血量，不涉及判定；其余档只认「到点该打却没打中」的音符。
+        if !triggered || (trigger != 0 && !self.rewind_mistake_due()) {
             return Ok(false);
         }
-        match self.res.config.rewind_after() {
-            0 => {
-                self.begin_rewind(tm)?;
-                Ok(true)
-            }
-            mode => {
-                // 先停住画面：保留失误那一刻的谱面，冻结在音符上。
-                self.mistake_pause = Some(mode == 2);
-                tm.pause();
-                self.music.pause()?;
-                Ok(true)
-            }
-        }
+        self.begin_rewind(tm)?;
+        Ok(true)
     }
 
     /// 本帧新增的判定里，是否真有「到点该打却没打中」的音符。
@@ -1871,13 +1823,8 @@ impl GameScene {
     /// 执行一次回溯：判定与血条恢复到 `rewind_seconds` 之前，并给一段无敌时间。
     fn begin_rewind(&mut self, tm: &mut TimeManager) -> Result<()> {
         let window = self.res.config.rewind_window();
-        // 「暂停 → 点继续后回溯」已经给过反应时间，落地不再送无敌。
-        // 其余情况的无敌时长按真实秒数计：谱面时间在 speed 倍速下走得更快。
-        let shield = if self.res.config.rewind_after() == 2 {
-            0.
-        } else {
-            self.res.config.rewind_shield() * self.res.config.speed.max(0.1) as f64
-        };
+        // 无敌时长按真实秒数计：谱面时间在 speed 倍速下走得更快。
+        let shield = self.res.config.rewind_shield() * self.res.config.speed.max(0.1) as f64;
         // 快照与 `res.time` 同一口径，音频 / 时钟用音乐时间，两者相差一个 offset。
         let offset = self.offset() as f64;
         let target = (self.res.time - window).max(0.);
@@ -1938,13 +1885,8 @@ impl GameScene {
             Some(pending) => {
                 let landing = pending.snapshot.time;
                 self.retry_from = None;
-                // 「暂停后回溯」落地要接着跑原版那段 3-2-1：从落点前 3 秒开数，
-                // 数完正好停在落点上；其余档直接落在落点。
-                // 只 seek 一次——移动端重复 seek 会卡好几秒，无敌全被白白吃掉。
-                let countdown = self.res.config.rewind_after() == 2;
-                let start = if countdown { (landing - 3.).max(0.) } else { landing };
-                tm.seek_to(start + offset);
-                self.music.seek_to(start + offset)?;
+                tm.seek_to(landing + offset);
+                self.music.seek_to(landing + offset)?;
                 // 断点续练：判定只能向前跳，这里正好是从头快进到落点。
                 self.judge.advance_to(&mut self.chart, landing);
                 self.judge.restore_rewind(&pending.snapshot);
@@ -1955,15 +1897,9 @@ impl GameScene {
                 }
                 self.pass_rate.start_at(landing);
                 self.state = State::Playing;
-                self.res.time = start;
                 self.res.alpha = 1.;
-                if !tm.paused() || countdown {
+                if !tm.paused() {
                     self.music.play()?;
-                }
-                if countdown {
-                    // 原版倒计时留 0.2 秒容差，在 `landing - 0.2` 结束；
-                    // 用落点直接算，落点不足 3 秒（被夹到 0）时也不会开过头。
-                    self.pause_rewind = Some(landing + offset - 3.2);
                 }
             }
             None => {
@@ -2471,6 +2407,8 @@ impl Scene for GameScene {
                     let record = if !complete_life_run
                         || self.res.config.mods.intersects(Mods::UNRATED)
                         || self.res.config.speed < 1.0 - 1e-3
+                        // 失误回溯与自动游玩同性质：不上传，也不计入最佳成绩。
+                        || self.res.config.rewind_enabled
                     {
                         None
                     } else {

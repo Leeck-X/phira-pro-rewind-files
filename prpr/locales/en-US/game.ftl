@@ -11,8 +11,6 @@ speed = Speed Multiplier
 game-over = Game Over
 rewind-shield = INVINCIBLE { $sec }s
 rewind-title = REWIND { $sec }s
-rewind-paused-rewind = Resume to rewind
-rewind-paused-continue = Resume to continue
 
 ex-time-out-of-range = Make sure time is within bounds.
 ex-invalid-format = Invalid format.

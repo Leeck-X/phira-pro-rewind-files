@@ -289,8 +289,9 @@ pub struct Config {
     pub auto_retry: f32,
     /// 自动重试/续练的提前量（秒）：从「失败时刻 − 提前量」处重开，0 表示从头开始。
     pub retry_lead: f32,
-    /// Phira Pro：练习模式里的失误回溯档位。
-    /// 0 = 关闭（普通练习），1 = Bad/Miss 回溯，2 = 任意非 Perfect 回溯。
+    /// Phira Pro：失误回溯。触发后回到 [`Self::rewind_seconds`] 之前并给一段无敌时间。
+    pub rewind_enabled: bool,
+    /// 回溯触发条件：0 = 血条归零，1 = Bad/Miss，2 = 任意非 Perfect。
     pub rewind_trigger: u8,
     /// 回溯秒数：回到失误前多少秒。
     pub rewind_seconds: f32,
@@ -298,8 +299,6 @@ pub struct Config {
     pub rewind_invincible: f32,
     /// 每局回溯次数上限；0 表示不限次数。
     pub rewind_limit: u32,
-    /// 失误后的处理：0 = 直接回溯，1 = 只暂停，2 = 暂停，点继续后再回溯。
-    pub rewind_after: u8,
     /// 变速练习：练习模式每完成一圈就提速一档。
     pub practice_ramp: bool,
     #[serde(default)]
@@ -509,11 +508,11 @@ impl Default for Config {
             preferred_refresh_rate: 120,
             auto_retry: 0.,
             retry_lead: 0.,
-            rewind_trigger: 0,
+            rewind_enabled: false,
+            rewind_trigger: 1,
             rewind_seconds: 5.,
             rewind_invincible: 3.,
             rewind_limit: 10,
-            rewind_after: 0,
             practice_ramp: false,
             practice: Default::default(),
             practice_active: false,
@@ -632,14 +631,9 @@ impl Config {
         }
     }
 
-    /// 练习回溯档位（0 关闭 / 1 Bad・Miss / 2 任意非 Perfect）。
+    /// 回溯档位（0 血条归零 / 1 Bad・Miss / 2 任意非 Perfect）。
     pub fn rewind_mode(&self) -> u8 {
         self.rewind_trigger.min(2)
-    }
-
-    /// 失误后的处理（0 直接回溯 / 1 只暂停 / 2 暂停后点继续再回溯）。
-    pub fn rewind_after(&self) -> u8 {
-        self.rewind_after.min(2)
     }
 
     /// Global judgement switches and per-chart mods are independent sources.
@@ -882,6 +876,9 @@ impl Config {
         if self.hold_tail_judge {
             items.push("hold_tail_judge");
         }
+        if self.rewind_enabled {
+            items.push("rewind");
+        }
         items
     }
 
@@ -923,6 +920,7 @@ impl Config {
                 "drag_protect" => self.drag_protect = false,
                 "flick_protect" => self.flick_protect = false,
                 "hold_tail_judge" => self.hold_tail_judge = false,
+                "rewind" => self.rewind_enabled = false,
                 "hp_amount" => self.hp_amount = 1.,
                 "hp_scale" => self.hp_scale = 1.,
                 _ => {}
