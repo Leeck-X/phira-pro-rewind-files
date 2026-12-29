@@ -1,5 +1,5 @@
 diff --git a/phira/locales/en-US/settings.ftl b/phira/locales/en-US/settings.ftl
-index 3e4734d..2dbdf54 100644
+index 3e4734d..048cadd 100644
 --- a/phira/locales/en-US/settings.ftl
 +++ b/phira/locales/en-US/settings.ftl
 @@ -41,6 +41,18 @@ item-practice-ramp-sub = Raise the speed after each practice loop
@@ -9,10 +9,10 @@ index 3e4734d..2dbdf54 100644
 +item-rewind = Mistake rewind
 +item-rewind-sub = Jump back a few seconds automatically after a mistake
 +item-rewind-trigger = Rewind trigger
-+item-rewind-trigger-sub = Which judgement counts as a mistake
++item-rewind-trigger-sub = Rewind to keep your Full Combo or All Perfect
 +rewind-trigger-death = Life reaches 0
-+rewind-trigger-bad = Bad / Miss
-+rewind-trigger-non-perfect = Any non-Perfect
++rewind-trigger-bad = Full Combo
++rewind-trigger-non-perfect = All Perfect
 +item-rewind-seconds = Rewind window
 +item-rewind-invincible = Invincible time
 +item-rewind-limit = Rewinds per run
@@ -22,7 +22,7 @@ index 3e4734d..2dbdf54 100644
  item-offline = Offline Mode
  item-offline-sub = Disable all online functionality.
 diff --git a/phira/locales/zh-CN/settings.ftl b/phira/locales/zh-CN/settings.ftl
-index 87a9ba8..b6b1695 100644
+index 87a9ba8..2f62750 100644
 --- a/phira/locales/zh-CN/settings.ftl
 +++ b/phira/locales/zh-CN/settings.ftl
 @@ -41,6 +41,18 @@ item-practice-ramp-sub = 练习时每完成一圈自动提速
@@ -32,10 +32,10 @@ index 87a9ba8..b6b1695 100644
 +item-rewind = 失误回溯
 +item-rewind-sub = 出现失误后自动回到几秒之前
 +item-rewind-trigger = 回溯触发
-+item-rewind-trigger-sub = 哪一档判定算作失误
++item-rewind-trigger-sub = 回溯以保住 Full Combo 或 All Perfect
 +rewind-trigger-death = 血条归零
-+rewind-trigger-bad = Bad / Miss
-+rewind-trigger-non-perfect = 任意非 Perfect
++rewind-trigger-bad = Full Combo
++rewind-trigger-non-perfect = All Perfect
 +item-rewind-seconds = 回溯时长
 +item-rewind-invincible = 无敌时间
 +item-rewind-limit = 每局回溯次数

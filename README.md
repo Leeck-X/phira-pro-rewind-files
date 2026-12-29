@@ -37,7 +37,7 @@ git apply /path/to/phira-pro-rewind-files/rewind.patch
 | 项 | 默认 | 说明 |
 |---|---|---|
 | 失误回溯 | 关 | 总开关 |
-| 回溯触发 | Bad / Miss | 血条归零 / Bad·Miss / 任意非 Perfect |
+| 回溯触发 | Full Combo | 血条归零 / Full Combo（出 Bad·Miss 就回溯）/ All Perfect（非 Perfect 就回溯） |
 | 回溯时长 | 5 秒 | 回到失误前多少秒（1–15） |
 | 无敌时间 | 3 秒 | 按真实秒数计，不受谱面倍速影响（0–10） |
 | 每局次数 | 10 | 0 = 不限（0–20） |
