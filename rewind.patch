@@ -472,7 +472,7 @@ index 2f1782f..9da40b8 100644
  
      #[inline]
 diff --git a/prpr/src/scene/ending.rs b/prpr/src/scene/ending.rs
-index 9e93324..007e02a 100644
+index d280fdd..43c3150 100644
 --- a/prpr/src/scene/ending.rs
 +++ b/prpr/src/scene/ending.rs
 @@ -8,7 +8,7 @@ use super::{
@@ -505,7 +505,7 @@ index 9e93324..007e02a 100644
              judge_windows: config.judge_windows(),
              next: 0,
  
-@@ -372,7 +379,18 @@ impl Scene for EndingScene {
+@@ -376,7 +383,18 @@ impl Scene for EndingScene {
              let icon = &self.icons[icon_index(res.score, res.max_combo == res.num_of_notes)];
              let p = ran(t, 1.7, 2.4).powi(2);
              let r = Rect::new(0.75, br.center().y, 0., 0.).feather(0.13 + (1. - p) * 0.05);
@@ -526,7 +526,7 @@ index 9e93324..007e02a 100644
              let y = y + 0.16;
              let lf = -0.48 + (1.2 - y) / 1.9 * 0.4;
 diff --git a/prpr/src/scene/game.rs b/prpr/src/scene/game.rs
-index 7b1e6d7..0d11306 100644
+index d03a826..75e52b7 100644
 --- a/prpr/src/scene/game.rs
 +++ b/prpr/src/scene/game.rs
 @@ -47,7 +47,7 @@ use crate::{
