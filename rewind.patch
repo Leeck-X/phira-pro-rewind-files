@@ -1,5 +1,5 @@
 diff --git a/phira/locales/en-US/settings.ftl b/phira/locales/en-US/settings.ftl
-index 3e4734d..dd9dd8a 100644
+index ee5fd9f..b3d36e8 100644
 --- a/phira/locales/en-US/settings.ftl
 +++ b/phira/locales/en-US/settings.ftl
 @@ -41,6 +41,20 @@ item-practice-ramp-sub = Raise the speed after each practice loop
@@ -24,7 +24,7 @@ index 3e4734d..dd9dd8a 100644
  item-offline = Offline Mode
  item-offline-sub = Disable all online functionality.
 diff --git a/phira/locales/zh-CN/settings.ftl b/phira/locales/zh-CN/settings.ftl
-index 87a9ba8..db1767d 100644
+index b686a59..17552d7 100644
 --- a/phira/locales/zh-CN/settings.ftl
 +++ b/phira/locales/zh-CN/settings.ftl
 @@ -41,6 +41,20 @@ item-practice-ramp-sub = 练习时每完成一圈自动提速
@@ -49,7 +49,7 @@ index 87a9ba8..db1767d 100644
  item-offline = 离线模式
  item-offline-sub = 在离线模式下将不能上传成绩
 diff --git a/phira/src/page/settings.rs b/phira/src/page/settings.rs
-index 58cb83a..5d1a269 100644
+index 9e10d8c..7b1692b 100644
 --- a/phira/src/page/settings.rs
 +++ b/phira/src/page/settings.rs
 @@ -1560,6 +1560,13 @@ struct ChartList {
@@ -79,7 +79,7 @@ index 58cb83a..5d1a269 100644
              combo_text_btn: DRectButton::new(),
              judge_chart_btn: DRectButton::new(),
              judgement_btn: DRectButton::new(),
-@@ -1754,6 +1767,32 @@ impl ChartList {
+@@ -1766,6 +1779,32 @@ impl ChartList {
          if let wt @ Some(_) = self.hp_height_slider.touch(touch, t, &mut config.hp_height) {
              return Ok(wt);
          }
@@ -112,7 +112,7 @@ index 58cb83a..5d1a269 100644
          Ok(None)
      }
  
-@@ -1942,6 +1981,48 @@ impl ChartList {
+@@ -1954,6 +1993,48 @@ impl ChartList {
              self.hp_height_slider.render(ui, rr, t, config.hp_height, format!("{:.1}x", config.hp_height));
          }
          h += 0.04;
@@ -211,10 +211,10 @@ index a9a3466..59e4563 100644
  ex-time-out-of-range = 时间不在范围内
  ex-invalid-format = 格式有误
 diff --git a/prpr/src/config.rs b/prpr/src/config.rs
-index bc54bad..ee186a2 100644
+index 3fcb0e0..1de89f9 100644
 --- a/prpr/src/config.rs
 +++ b/prpr/src/config.rs
-@@ -289,6 +289,18 @@ pub struct Config {
+@@ -290,6 +290,18 @@ pub struct Config {
      pub auto_retry: f32,
      /// 自动重试/续练的提前量（秒）：从「失败时刻 − 提前量」处重开，0 表示从头开始。
      pub retry_lead: f32,
@@ -233,7 +233,7 @@ index bc54bad..ee186a2 100644
      /// 变速练习：练习模式每完成一圈就提速一档。
      pub practice_ramp: bool,
      #[serde(default)]
-@@ -498,6 +510,12 @@ impl Default for Config {
+@@ -502,6 +514,12 @@ impl Default for Config {
              preferred_refresh_rate: 120,
              auto_retry: 0.,
              retry_lead: 0.,
@@ -245,8 +245,8 @@ index bc54bad..ee186a2 100644
 +            rewind_delay: 0.,
              practice_ramp: false,
              practice: Default::default(),
-             practice_active: false,
-@@ -593,6 +611,44 @@ impl Config {
+             practice_overrides: Default::default(),
+@@ -598,6 +616,44 @@ impl Config {
          }
      }
  
@@ -291,7 +291,7 @@ index bc54bad..ee186a2 100644
      /// Global judgement switches and per-chart mods are independent sources.
      /// OR applies strictness once, including when both sources enable it.
      pub fn chart_mods(&self, chart: Mods) -> Mods {
-@@ -788,6 +844,7 @@ impl Config {
+@@ -793,6 +849,7 @@ impl Config {
      /// - 判定窗口 `lim_*_ms` 不是官方默认值
      /// - 自定义输入延迟补偿
      /// - Hold 尾判
@@ -299,7 +299,7 @@ index bc54bad..ee186a2 100644
      /// 黄/红键保护、血条模式（含回血设置）、流速与判定颜色允许计入成绩。
      pub fn non_official_items(&self, run_mods: Mods) -> Vec<&'static str> {
          let mods = self.mods | run_mods;
-@@ -832,6 +889,9 @@ impl Config {
+@@ -837,6 +894,9 @@ impl Config {
          if self.hold_tail_judge {
              items.push("hold_tail_judge");
          }
@@ -309,7 +309,7 @@ index bc54bad..ee186a2 100644
          items
      }
  
-@@ -873,6 +933,7 @@ impl Config {
+@@ -878,6 +938,7 @@ impl Config {
                  "drag_protect" => self.drag_protect = false,
                  "flick_protect" => self.flick_protect = false,
                  "hold_tail_judge" => self.hold_tail_judge = false,
@@ -526,7 +526,7 @@ index 9e93324..007e02a 100644
              let y = y + 0.16;
              let lf = -0.48 + (1.2 - y) / 1.9 * 0.4;
 diff --git a/prpr/src/scene/game.rs b/prpr/src/scene/game.rs
-index 813496c..3825c88 100644
+index 7b1e6d7..ba7b4dc 100644
 --- a/prpr/src/scene/game.rs
 +++ b/prpr/src/scene/game.rs
 @@ -47,7 +47,7 @@ use crate::{

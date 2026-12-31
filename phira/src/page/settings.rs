@@ -1667,12 +1667,21 @@ impl ChartList {
             return Ok(Some(true));
         }
         if let wt @ Some(_) = self.speed_slider.touch(touch, t, &mut config.speed) {
+            if wt == Some(true) {
+                config.practice_overrides.speed = None;
+            }
             return Ok(wt);
         }
         if let wt @ Some(_) = self.flow_speed_slider.touch(touch, t, &mut config.flow_speed) {
+            if wt == Some(true) {
+                config.practice_overrides.flow_speed = None;
+            }
             return Ok(wt);
         }
         if let wt @ Some(_) = self.fade_strength_slider.touch(touch, t, &mut config.fade_strength) {
+            if wt == Some(true) {
+                config.practice_overrides.fade_strength = None;
+            }
             return Ok(wt);
         }
         if let wt @ Some(_) = self.background_blur_slider.touch(touch, t, &mut config.gameplay_background_blur) {
@@ -1710,6 +1719,9 @@ impl ChartList {
             return Ok(Some(true));
         }
         if let wt @ Some(_) = self.size_slider.touch(touch, t, &mut config.note_scale) {
+            if wt == Some(true) {
+                config.practice_overrides.note_scale = None;
+            }
             return Ok(wt);
         }
         if !cfg!(flash) && self.judgement_btn.touch(touch, t) {
@@ -2091,6 +2103,7 @@ struct DebugList {
     chart_debug_line_btn: DRectButton,
     chart_debug_note_btn: DRectButton,
     legacy_hold_btn: DRectButton,
+    experimental_profile_btn: DRectButton,
     #[cfg(target_os = "android")]
     rpen_software_btn: DRectButton,
     touch_debug_btn: DRectButton,
@@ -2128,6 +2141,7 @@ impl DebugList {
             chart_debug_line_btn: DRectButton::new(),
             chart_debug_note_btn: DRectButton::new(),
             legacy_hold_btn: DRectButton::new(),
+            experimental_profile_btn: DRectButton::new(),
             #[cfg(target_os = "android")]
             rpen_software_btn: DRectButton::new(),
             touch_debug_btn: DRectButton::new(),
@@ -2208,18 +2222,25 @@ impl DebugList {
         let config = &mut data.config;
         if self.section_open[0] && self.chart_debug_btn.touch(touch, t) {
             config.chart_debug ^= true;
+            config.practice_overrides.chart_debug = None;
             return Ok(Some(true));
         }
         if self.section_open[0] && self.chart_debug_line_btn.touch(touch, t) {
             config.chart_debug_line ^= true;
+            config.practice_overrides.chart_debug_line = None;
             return Ok(Some(true));
         }
         if self.section_open[0] && self.chart_debug_note_btn.touch(touch, t) {
             config.chart_debug_note ^= true;
+            config.practice_overrides.chart_debug_note = None;
             return Ok(Some(true));
         }
         if self.section_open[0] && self.legacy_hold_btn.touch(touch, t) {
             config.legacy_hold_rendering ^= true;
+            return Ok(Some(true));
+        }
+        if self.section_open[0] && self.experimental_profile_btn.touch(touch, t) {
+            config.experimental_profile ^= true;
             return Ok(Some(true));
         }
         #[cfg(target_os = "android")]
@@ -2385,6 +2406,10 @@ impl DebugList {
             item! {
                 render_title(ui, tl!("item-legacy-hold"), Some(tl!("item-legacy-hold-sub")));
                 render_switch(ui, rr, t, &mut self.legacy_hold_btn, config.legacy_hold_rendering);
+            }
+            item! {
+                render_title(ui, tl!("item-experimental-profile"), Some(tl!("item-experimental-profile-sub")));
+                render_switch(ui, rr, t, &mut self.experimental_profile_btn, config.experimental_profile);
             }
             #[cfg(target_os = "android")]
             item! {
