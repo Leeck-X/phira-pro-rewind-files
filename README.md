@@ -26,6 +26,7 @@ git apply /path/to/phira-pro-rewind-files/rewind.patch
 | `prpr/src/judge.rs` | 判定器快照/恢复、无敌期内非完美判定按 Perfect 计 |
 | `prpr/src/scene/game.rs` | 快照采样、失误检测（只认到点没接住的音符）、落点选择、瞬时回溯、无敌倒计时 |
 | `prpr/src/scene/ending.rs` | 结算页：开启回溯时成绩等级图标随机旋转几度 |
+| `phira/src/replay.rs` | 回放录制：回溯时丢弃落点之后的旧事件，录像不重开，回放保留完整手势与得分 |
 | `prpr/locales/{zh-CN,en-US}/game.ftl` | 局内提示文案 |
 | `phira/src/page/settings.rs` | 设置 → 谱面 里的回溯参数 |
 | `phira/src/page/settings/search_catalog.rs` | 设置搜索条目 |
