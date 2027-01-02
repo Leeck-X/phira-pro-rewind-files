@@ -1,8 +1,8 @@
 diff --git a/phira/locales/en-US/settings.ftl b/phira/locales/en-US/settings.ftl
-index ee5fd9f..b3d36e8 100644
+index 6bc0bd94..624df876 100644
 --- a/phira/locales/en-US/settings.ftl
 +++ b/phira/locales/en-US/settings.ftl
-@@ -41,6 +41,20 @@ item-practice-ramp-sub = Raise the speed after each practice loop
+@@ -50,6 +50,20 @@ item-practice-ramp-sub = Raise the speed after each practice loop
  item-practice-speed = Start speed
  item-practice-step = Step per loop
  item-hp-height = Bar thickness
@@ -24,10 +24,10 @@ index ee5fd9f..b3d36e8 100644
  item-offline = Offline Mode
  item-offline-sub = Disable all online functionality.
 diff --git a/phira/locales/zh-CN/settings.ftl b/phira/locales/zh-CN/settings.ftl
-index b686a59..17552d7 100644
+index dae26fee..ad6af512 100644
 --- a/phira/locales/zh-CN/settings.ftl
 +++ b/phira/locales/zh-CN/settings.ftl
-@@ -41,6 +41,20 @@ item-practice-ramp-sub = 练习时每完成一圈自动提速
+@@ -50,6 +50,20 @@ item-practice-ramp-sub = 练习时每完成一圈自动提速
  item-practice-speed = 起始速度
  item-practice-step = 每圈增幅
  item-hp-height = 血条厚度
@@ -49,10 +49,10 @@ index b686a59..17552d7 100644
  item-offline = 离线模式
  item-offline-sub = 在离线模式下将不能上传成绩
 diff --git a/phira/src/page/settings.rs b/phira/src/page/settings.rs
-index 9e10d8c..7b1692b 100644
+index 24646d79..f6963928 100644
 --- a/phira/src/page/settings.rs
 +++ b/phira/src/page/settings.rs
-@@ -1560,6 +1560,13 @@ struct ChartList {
+@@ -1645,6 +1645,13 @@ struct ChartList {
      hp_height_slider: Slider,
      hp_capacity_slider: Slider,
      hp_color_btn: DRectButton,
@@ -66,7 +66,7 @@ index 9e10d8c..7b1692b 100644
      combo_text_btn: DRectButton,
      judge_chart_btn: DRectButton,
      judgement_btn: DRectButton,
-@@ -1600,6 +1607,12 @@ impl ChartList {
+@@ -1685,6 +1692,12 @@ impl ChartList {
              hp_height_slider: Slider::new(0.5..3.0, 0.1),
              hp_capacity_slider: Slider::new(Config::MIN_HP_CAPACITY as f32..Config::MAX_HP_CAPACITY as f32, 1.),
              hp_color_btn: DRectButton::new(),
@@ -79,7 +79,7 @@ index 9e10d8c..7b1692b 100644
              combo_text_btn: DRectButton::new(),
              judge_chart_btn: DRectButton::new(),
              judgement_btn: DRectButton::new(),
-@@ -1766,6 +1779,32 @@ impl ChartList {
+@@ -1851,6 +1864,32 @@ impl ChartList {
          if let wt @ Some(_) = self.hp_height_slider.touch(touch, t, &mut config.hp_height) {
              return Ok(wt);
          }
@@ -112,7 +112,7 @@ index 9e10d8c..7b1692b 100644
          Ok(None)
      }
  
-@@ -1954,6 +1993,48 @@ impl ChartList {
+@@ -2039,6 +2078,48 @@ impl ChartList {
              self.hp_height_slider.render(ui, rr, t, config.hp_height, format!("{:.1}x", config.hp_height));
          }
          h += 0.04;
@@ -162,7 +162,7 @@ index 9e10d8c..7b1692b 100644
              render_title(ui, tl!("item-combo-text"), Some(tl!("item-combo-text-sub")));
              let label = if config.combo_text.is_empty() {
 diff --git a/phira/src/page/settings/search_catalog.rs b/phira/src/page/settings/search_catalog.rs
-index 83c2f05..e0c8870 100644
+index 83c2f051..e0c8870c 100644
 --- a/phira/src/page/settings/search_catalog.rs
 +++ b/phira/src/page/settings/search_catalog.rs
 @@ -67,6 +67,12 @@
@@ -179,7 +179,7 @@ index 83c2f05..e0c8870 100644
      (2, "item-judge-chart"),
      (2, "item-hp-color"),
 diff --git a/phira/src/replay.rs b/phira/src/replay.rs
-index d54cdab..bb488ad 100644
+index 87f92698..2966636a 100644
 --- a/phira/src/replay.rs
 +++ b/phira/src/replay.rs
 @@ -1156,6 +1156,18 @@ pub fn recorder(chart: Option<ChartRef>, offset: f32, speed: f32, mods: u32) ->
@@ -202,7 +202,7 @@ index d54cdab..bb488ad 100644
              let input_frame = prpr::input_capture::snapshot();
              if p.capture_frame != Some(input_frame.serial) {
 diff --git a/prpr/locales/en-US/game.ftl b/prpr/locales/en-US/game.ftl
-index c53c842..a160b0b 100644
+index c53c8427..a160b0bb 100644
 --- a/prpr/locales/en-US/game.ftl
 +++ b/prpr/locales/en-US/game.ftl
 @@ -9,6 +9,11 @@ analysis-computing = Analyzing...
@@ -218,7 +218,7 @@ index c53c842..a160b0b 100644
  ex-time-out-of-range = Make sure time is within bounds.
  ex-invalid-format = Invalid format.
 diff --git a/prpr/locales/zh-CN/game.ftl b/prpr/locales/zh-CN/game.ftl
-index a9a3466..59e4563 100644
+index a9a34669..59e45634 100644
 --- a/prpr/locales/zh-CN/game.ftl
 +++ b/prpr/locales/zh-CN/game.ftl
 @@ -9,6 +9,11 @@ analysis-computing = 分析中...
@@ -234,7 +234,7 @@ index a9a3466..59e4563 100644
  ex-time-out-of-range = 时间不在范围内
  ex-invalid-format = 格式有误
 diff --git a/prpr/src/config.rs b/prpr/src/config.rs
-index 3fcb0e0..1de89f9 100644
+index 3fcb0e07..1de89f96 100644
 --- a/prpr/src/config.rs
 +++ b/prpr/src/config.rs
 @@ -290,6 +290,18 @@ pub struct Config {
@@ -341,7 +341,7 @@ index 3fcb0e0..1de89f9 100644
                  "hp_scale" => self.hp_scale = 1.,
                  _ => {}
 diff --git a/prpr/src/judge.rs b/prpr/src/judge.rs
-index 2f1782f..4e24338 100644
+index 2f1782f6..4e243381 100644
 --- a/prpr/src/judge.rs
 +++ b/prpr/src/judge.rs
 @@ -194,7 +194,7 @@ impl JudgeStatus {
@@ -547,7 +547,7 @@ index 2f1782f..4e24338 100644
  
      #[inline]
 diff --git a/prpr/src/scene/ending.rs b/prpr/src/scene/ending.rs
-index d280fdd..43c3150 100644
+index d280fdd8..43c31505 100644
 --- a/prpr/src/scene/ending.rs
 +++ b/prpr/src/scene/ending.rs
 @@ -8,7 +8,7 @@ use super::{
@@ -601,7 +601,7 @@ index d280fdd..43c3150 100644
              let y = y + 0.16;
              let lf = -0.48 + (1.2 - y) / 1.9 * 0.4;
 diff --git a/prpr/src/scene/game.rs b/prpr/src/scene/game.rs
-index d03a826..ceba2cf 100644
+index d03a8269..ceba2cfc 100644
 --- a/prpr/src/scene/game.rs
 +++ b/prpr/src/scene/game.rs
 @@ -47,7 +47,7 @@ use crate::{

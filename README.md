@@ -2,14 +2,14 @@
 
 把本仓库的文件按相同路径覆盖到官方源码上，就能编译出「官方版 + 失误回溯」的客户端。
 
-**基线**：官方 [`Phira-Pro/Phira-Pro`](https://github.com/Phira-Pro/Phira-Pro) commit `0f8c8811`（2026-12-31，含个人主页/B30、成绩上传提示、插件接口扩充等最新改动）。
+**基线**：官方 [`Phira-Pro/Phira-Pro`](https://github.com/Phira-Pro/Phira-Pro) commit `060f6259`（2027-01-01，含设置页抽屉主题与设置搜索、Pulse 示例插件与界面编辑工具、英语/印尼语翻译完善等最新改动）。
 
 ## 用法
 
 ```bash
 # 方式一：直接覆盖（保持目录结构）
 git clone https://github.com/Phira-Pro/Phira-Pro.git
-cd Phira-Pro && git checkout 0f8c8811
+cd Phira-Pro && git checkout 060f6259
 cp -r /path/to/phira-pro-rewind-files/prpr /path/to/phira-pro-rewind-files/phira .
 
 # 方式二：打补丁
